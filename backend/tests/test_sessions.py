@@ -94,3 +94,68 @@ def test_list_sessions_in_group(client):
     r = client.get(f"/groups/{gid}/sessions", headers=_auth(t))
     assert r.status_code == 200
     assert len(r.json()) == 2
+
+
+def test_creator_can_rename_session(client):
+    t = _signup(client, "r@x.com")
+    gid = client.post("/groups", json={"name": "G"}, headers=_auth(t)).json()["id"]
+    sid = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(t)).json()["id"]
+    r = client.patch(f"/sessions/{sid}", json={"title": "Renamed Night"}, headers=_auth(t))
+    assert r.status_code == 200
+    assert r.json()["title"] == "Renamed Night"
+    assert r.json()["can_rename"] is True
+
+
+def test_non_host_non_creator_cannot_rename(client):
+    host = _signup(client, "rh@x.com", "Host")
+    g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    member = _signup(client, "rm@x.com", "Mem")
+    client.post("/groups/join", json={"invite_code": g["invite_code"]}, headers=_auth(member))
+    sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
+    r = client.patch(f"/sessions/{sid}", json={"title": "X"}, headers=_auth(member))
+    assert r.status_code == 403
+
+
+def test_confirm_sets_flag(client):
+    t = _signup(client, "c@x.com")
+    gid = client.post("/groups", json={"name": "G"}, headers=_auth(t)).json()["id"]
+    sid = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(t)).json()["id"]
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 5000}, headers=_auth(t))
+    r = client.post(f"/sessions/{sid}/confirm", headers=_auth(t))
+    assert r.status_code == 200
+    assert _me_row(r.json())["confirmed"] is True
+
+
+def test_close_blocks_on_imbalance_then_overrides(client):
+    host = _signup(client, "ch@x.com", "Host")
+    gid = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()["id"]
+    sid = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(host)).json()["id"]
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(host))
+    client.put(f"/sessions/{sid}/cashout", json={"amount": 9500}, headers=_auth(host))  # 500 short
+    blocked = client.post(f"/sessions/{sid}/close", headers=_auth(host))
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["difference"] == -500
+    # override closes it
+    ok = client.post(f"/sessions/{sid}/close?override=true", headers=_auth(host))
+    assert ok.status_code == 200
+    assert ok.json()["status"] == "closed"
+
+
+def test_close_succeeds_when_balanced(client):
+    host = _signup(client, "cb@x.com", "Host")
+    gid = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()["id"]
+    sid = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(host)).json()["id"]
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(host))
+    client.put(f"/sessions/{sid}/cashout", json={"amount": 10000}, headers=_auth(host))
+    r = client.post(f"/sessions/{sid}/close", headers=_auth(host))
+    assert r.status_code == 200
+    assert r.json()["status"] == "closed"
+
+
+def test_only_host_can_close(client):
+    host = _signup(client, "oh@x.com", "Host")
+    g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    member = _signup(client, "om@x.com", "Mem")
+    client.post("/groups/join", json={"invite_code": g["invite_code"]}, headers=_auth(member))
+    sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
+    assert client.post(f"/sessions/{sid}/close", headers=_auth(member)).status_code == 403

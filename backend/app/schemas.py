@@ -149,7 +149,15 @@ class SessionOut(BaseModel):
     location: str | None = None
     played_on: date
     status: str
+    is_host: bool = False
+    can_rename: bool = False
     players: list[SessionPlayerOut] = []
     total_buy_ins: int
     total_cash_outs: int
     balance: int
+
+
+class SessionUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=120)
+    location: str | None = Field(default=None, max_length=120)
+    notes: str | None = None

@@ -1,11 +1,13 @@
-"""Cash session endpoints (Phase 1, Step 4).
+"""Cash session endpoints (Phase 1, Steps 4-5).
 
 A session is created within a group; each player self-reports their own buy-ins
-(rebuys) and cash-out while the session is open. Money is integer minor units.
+(rebuys) and cash-out while it's open, confirms their numbers, and the host
+closes the night (blocked if the money doesn't balance). Money is integer
+minor units.
 """
 import uuid
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
@@ -13,8 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.group import STATUS_ACTIVE, Group, GroupMember
+from app.models.group import ROLE_HOST, STATUS_ACTIVE, Group, GroupMember
 from app.models.session import (
+    STATUS_CLOSED,
     STATUS_OPEN,
     TYPE_CASH,
     BuyIn,
@@ -30,6 +33,7 @@ from app.schemas import (
     SessionOut,
     SessionPlayerOut,
     SessionSummary,
+    SessionUpdate,
 )
 
 router = APIRouter(tags=["sessions"])
@@ -81,12 +85,13 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
     buyins = db.scalars(
         select(BuyIn).where(BuyIn.session_id == session.id).order_by(BuyIn.created_at)
     ).all()
-    names = {
-        m.user_id: m.display_name
-        for m in db.scalars(
-            select(GroupMember).where(GroupMember.group_id == session.group_id)
-        ).all()
-    }
+    members = db.scalars(
+        select(GroupMember).where(GroupMember.group_id == session.group_id)
+    ).all()
+    names = {m.user_id: m.display_name for m in members}
+    caller_role = next((m.role for m in members if m.user_id == caller_id), None)
+    is_host = caller_role == ROLE_HOST
+    can_rename = is_host or session.created_by == caller_id
     currency = (
         db.scalar(select(Group.currency).where(Group.id == session.group_id)) or "ILS"
     )
@@ -125,6 +130,8 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
         location=session.location,
         played_on=session.played_on,
         status=session.status,
+        is_host=is_host,
+        can_rename=can_rename,
         players=out_players,
         total_buy_ins=total_buy,
         total_cash_outs=total_cash,
@@ -217,6 +224,32 @@ def get_session(
     return _session_out(db, session, user.id)
 
 
+@router.patch("/sessions/{session_id}", response_model=SessionOut)
+def update_session(
+    session_id: uuid.UUID,
+    body: SessionUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SessionOut:
+    session = _get_session(db, session_id)
+    membership = _group_member(db, session.group_id, user.id)
+    if membership is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    if session.created_by != user.id and membership.role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the session creator or group host can edit this session",
+        )
+    if body.title is not None:
+        session.title = body.title
+    if body.location is not None:
+        session.location = body.location
+    if body.notes is not None:
+        session.notes = body.notes
+    db.commit()
+    return _session_out(db, session, user.id)
+
+
 @router.post(
     "/sessions/{session_id}/buyins",
     response_model=SessionOut,
@@ -271,5 +304,97 @@ def set_cashout(
     _require_open_member(db, session, user.id)
     sp = _ensure_player(db, session_id, user.id)
     sp.cash_out = body.amount
+    db.commit()
+    return _session_out(db, session, user.id)
+
+
+@router.post("/sessions/{session_id}/confirm", response_model=SessionOut)
+def confirm_session(
+    session_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SessionOut:
+    session = _get_session(db, session_id)
+    _require_open_member(db, session, user.id)
+    sp = db.scalar(
+        select(SessionPlayer).where(
+            SessionPlayer.session_id == session_id, SessionPlayer.user_id == user.id
+        )
+    )
+    if sp is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Add your buy-in and cash-out before confirming",
+        )
+    sp.confirmed = True
+    db.commit()
+    return _session_out(db, session, user.id)
+
+
+@router.post("/sessions/{session_id}/close", response_model=SessionOut)
+def close_session(
+    session_id: uuid.UUID,
+    override: bool = False,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SessionOut:
+    session = _get_session(db, session_id)
+    membership = _group_member(db, session.group_id, user.id)
+    if membership is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    if membership.role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the host can close the night"
+        )
+    if session.status != STATUS_OPEN:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="This session is already closed"
+        )
+
+    players = db.scalars(
+        select(SessionPlayer).where(SessionPlayer.session_id == session_id)
+    ).all()
+    names = {
+        m.user_id: m.display_name
+        for m in db.scalars(
+            select(GroupMember).where(GroupMember.group_id == session.group_id)
+        ).all()
+    }
+    buy_by_user: dict[uuid.UUID, int] = defaultdict(int)
+    for b in db.scalars(select(BuyIn).where(BuyIn.session_id == session_id)).all():
+        buy_by_user[b.user_id] += b.amount
+    total_buy = sum(buy_by_user.values())
+    total_cash = sum(sp.cash_out for sp in players if sp.cash_out is not None)
+    unreported = [names.get(sp.user_id, "Unknown") for sp in players if sp.cash_out is None]
+    difference = total_cash - total_buy  # + = over, - = short
+
+    if not override and (unreported or difference != 0):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "reason": "unreported" if unreported else "imbalance",
+                "total_buy_ins": total_buy,
+                "total_cash_outs": total_cash,
+                "difference": difference,
+                "unreported": unreported,
+                "breakdown": [
+                    {
+                        "display_name": names.get(sp.user_id, "Unknown"),
+                        "buy_in_total": buy_by_user.get(sp.user_id, 0),
+                        "cash_out": sp.cash_out,
+                        "net": (sp.cash_out - buy_by_user.get(sp.user_id, 0))
+                        if sp.cash_out is not None
+                        else None,
+                    }
+                    for sp in players
+                ],
+            },
+        )
+
+    session.status = STATUS_CLOSED
+    session.closed_at = datetime.now(timezone.utc)
+    if override and (unreported or difference != 0):
+        note = f"[Closed with override by {user.display_name} (off by {difference})]"
+        session.notes = f"{session.notes}\n{note}" if session.notes else note
     db.commit()
     return _session_out(db, session, user.id)
