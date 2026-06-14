@@ -47,6 +47,7 @@ services:
       NEXT_PUBLIC_API_URL: http://localhost:8000
       API_INTERNAL_URL: http://api:8000
       AUTH_SECRET: dev-only-change-me-set-a-real-32char-secret
+      AUTH_URL: http://localhost:3000
       AUTH_TRUST_HOST: "true"
       WATCHPACK_POLLING: "true"
     ports:
