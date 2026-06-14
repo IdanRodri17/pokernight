@@ -25,10 +25,25 @@ type SessionData = {
   title: string | null;
   played_on: string;
   status: string;
+  is_host: boolean;
+  can_rename: boolean;
   players: Player[];
   total_buy_ins: number;
   total_cash_outs: number;
   balance: number;
+};
+type CloseBlock = {
+  reason: string;
+  total_buy_ins: number;
+  total_cash_outs: number;
+  difference: number;
+  unreported: string[];
+  breakdown: {
+    display_name: string;
+    buy_in_total: number;
+    cash_out: number | null;
+    net: number | null;
+  }[];
 };
 
 export function SessionScreen({ sessionId }: { sessionId: string }) {
@@ -36,20 +51,39 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const token = data?.accessToken;
   const [session, setSession] = useState<SessionData | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [titleInput, setTitleInput] = useState("");
   const [rebuy, setRebuy] = useState("");
   const [cashout, setCashout] = useState("");
   const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeBlock, setCloseBlock] = useState<CloseBlock | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     const res = await apiFetch(`/sessions/${sessionId}`, token);
-    if (res.ok) setSession(await res.json());
-    else if (res.status === 404) setNotFound(true);
+    if (res.ok) {
+      const d: SessionData = await res.json();
+      setSession(d);
+      setTitleInput(d.title ?? "");
+    } else if (res.status === 404) {
+      setNotFound(true);
+    }
   }, [token, sessionId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  async function rename(e: React.FormEvent) {
+    e.preventDefault();
+    const t = titleInput.trim();
+    if (!t || t === (session?.title ?? "")) return;
+    const res = await apiFetch(`/sessions/${sessionId}`, token, {
+      method: "PATCH",
+      body: JSON.stringify({ title: t }),
+    });
+    if (res.ok) setSession(await res.json());
+  }
 
   async function addBuyIn(e: React.FormEvent) {
     e.preventDefault();
@@ -88,6 +122,30 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     if (res.ok) setSession(await res.json());
   }
 
+  async function confirmMine() {
+    setBusy(true);
+    const res = await apiFetch(`/sessions/${sessionId}/confirm`, token, { method: "POST" });
+    setBusy(false);
+    if (res.ok) setSession(await res.json());
+  }
+
+  async function closeNight(override: boolean) {
+    setClosing(true);
+    const res = await apiFetch(
+      `/sessions/${sessionId}/close${override ? "?override=true" : ""}`,
+      token,
+      { method: "POST" },
+    );
+    setClosing(false);
+    if (res.ok) {
+      setSession(await res.json());
+      setCloseBlock(null);
+    } else if (res.status === 409) {
+      const body = await res.json().catch(() => null);
+      if (body?.detail && typeof body.detail === "object") setCloseBlock(body.detail);
+    }
+  }
+
   if (notFound) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
@@ -110,6 +168,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
   const cur = session.currency;
   const me = session.players.find((p) => p.is_me);
+  const isOpen = session.status === "open";
   const balanced = session.balance === 0 && session.total_cash_outs > 0;
 
   return (
@@ -121,23 +180,43 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         ← Group
       </Link>
 
-      <div>
+      {session.can_rename ? (
+        <form onSubmit={rename} className="flex gap-2">
+          <input
+            value={titleInput}
+            onChange={(e) => setTitleInput(e.target.value)}
+            placeholder="Session name"
+            maxLength={120}
+            className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-lg font-bold outline-none focus:border-neutral-600"
+          />
+          <button
+            type="submit"
+            className="rounded-lg border border-neutral-700 px-3 text-sm text-neutral-300 transition hover:bg-neutral-900"
+          >
+            Save
+          </button>
+        </form>
+      ) : (
         <h1 className="text-xl font-bold tracking-tight">
           {session.title || `Session · ${session.played_on}`}
         </h1>
-        <p className="text-xs text-neutral-500">
-          {session.played_on} · {session.status}
-        </p>
-      </div>
+      )}
+      <p className="-mt-3 text-xs text-neutral-500">
+        {session.played_on} · {session.status}
+      </p>
 
       <div
         className={`rounded-xl border px-4 py-3 text-center ${
-          balanced
-            ? "border-emerald-500/40 bg-emerald-500/10"
-            : "border-amber-500/40 bg-amber-500/10"
+          !isOpen
+            ? "border-neutral-700 bg-neutral-900/60"
+            : balanced
+              ? "border-emerald-500/40 bg-emerald-500/10"
+              : "border-amber-500/40 bg-amber-500/10"
         }`}
       >
-        {balanced ? (
+        {!isOpen ? (
+          <p className="font-semibold text-neutral-300">Closed</p>
+        ) : balanced ? (
           <p className="font-semibold text-emerald-200">Balanced ✓</p>
         ) : (
           <p className="text-sm text-amber-200">
@@ -172,6 +251,11 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                   <span className="font-medium">
                     {p.display_name}
                     {p.is_me ? " (you)" : ""}
+                    {p.confirmed ? (
+                      <span className="ml-1 text-emerald-400" title="Confirmed">
+                        ✓
+                      </span>
+                    ) : null}
                   </span>
                   <span
                     className={`text-sm font-semibold ${
@@ -199,7 +283,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         )}
       </section>
 
-      {session.status === "open" && (
+      {isOpen && (
         <section className="flex flex-col gap-3 rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
           <h2 className="text-sm font-semibold text-neutral-300">You</h2>
 
@@ -260,11 +344,81 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               Set cash-out
             </button>
           </form>
+
+          {me &&
+            (me.confirmed ? (
+              <p className="text-sm text-emerald-300">✓ You&apos;ve confirmed your numbers</p>
+            ) : (
+              <button
+                onClick={confirmMine}
+                disabled={busy}
+                className="rounded-lg border border-emerald-600/50 px-4 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-500/10 disabled:opacity-50"
+              >
+                Confirm my numbers
+              </button>
+            ))}
+        </section>
+      )}
+
+      {session.is_host && isOpen && (
+        <section>
+          {closeBlock ? (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-left">
+              <p className="font-semibold text-amber-200">Can&apos;t close yet</p>
+              {closeBlock.unreported.length > 0 ? (
+                <p className="mt-1 text-sm text-amber-200/90">
+                  No cash-out yet from: {closeBlock.unreported.join(", ")}.
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-amber-200/90">
+                  Cash-outs are {formatMinor(Math.abs(closeBlock.difference), cur)}{" "}
+                  {closeBlock.difference > 0 ? "over" : "short of"} buy-ins — recount,
+                  or close anyway.
+                </p>
+              )}
+              <div className="mt-3 flex flex-col gap-1 text-xs text-neutral-300">
+                {closeBlock.breakdown.map((r, i) => (
+                  <div key={i} className="flex justify-between">
+                    <span>{r.display_name}</span>
+                    <span>
+                      in {formatMinor(r.buy_in_total, cur)} · out{" "}
+                      {r.cash_out === null ? "—" : formatMinor(r.cash_out, cur)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  onClick={() => closeNight(true)}
+                  disabled={closing}
+                  className="flex-1 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-amber-400 disabled:opacity-50"
+                >
+                  Close anyway
+                </button>
+                <button
+                  onClick={() => setCloseBlock(null)}
+                  className="flex-1 rounded-lg border border-neutral-700 px-4 py-2 text-sm text-neutral-300 transition hover:bg-neutral-900"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => closeNight(false)}
+              disabled={closing}
+              className="w-full rounded-lg border border-neutral-700 px-4 py-3 text-sm font-semibold text-neutral-200 transition hover:bg-neutral-900 disabled:opacity-50"
+            >
+              {closing ? "Closing…" : "Close night"}
+            </button>
+          )}
         </section>
       )}
 
       <p className="text-center text-xs text-neutral-600">
-        Closing the night + settlement (who pays whom) arrives in the next step.
+        {isOpen
+          ? "Closing the night runs the balance check; settlement (who pays whom) is next."
+          : "Settlement (who pays whom) arrives in the next step."}
       </p>
     </main>
   );
