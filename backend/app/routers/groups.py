@@ -1,0 +1,219 @@
+"""Groups & membership endpoints (Phase 1, Step 3).
+
+Auth'd; the caller is resolved from the API JWT. Reads require membership;
+group edits and member removal are host-only.
+"""
+import secrets
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.deps import get_current_user
+from app.models.group import (
+    ROLE_HOST,
+    ROLE_MEMBER,
+    STATUS_ACTIVE,
+    STATUS_REMOVED,
+    Group,
+    GroupMember,
+)
+from app.models.user import User
+from app.schemas import (
+    GroupCreate,
+    GroupDetail,
+    GroupJoin,
+    GroupMemberOut,
+    GroupOut,
+    GroupUpdate,
+)
+
+router = APIRouter(prefix="/groups", tags=["groups"])
+
+_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no ambiguous I/O/0/1
+
+
+def _generate_code(n: int = 6) -> str:
+    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(n))
+
+
+def _unique_code(db: Session) -> str:
+    for _ in range(10):
+        code = _generate_code()
+        if db.scalar(select(Group.id).where(Group.invite_code == code)) is None:
+            return code
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Could not allocate an invite code",
+    )
+
+
+def _membership(
+    db: Session, group_id: uuid.UUID, user_id: uuid.UUID, active_only: bool = True
+) -> GroupMember | None:
+    q = select(GroupMember).where(
+        GroupMember.group_id == group_id, GroupMember.user_id == user_id
+    )
+    if active_only:
+        q = q.where(GroupMember.status == STATUS_ACTIVE)
+    return db.scalar(q)
+
+
+def _require_host(db: Session, group_id: uuid.UUID, user_id: uuid.UUID) -> GroupMember:
+    member = _membership(db, group_id, user_id)
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+    if member.role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the host can do that"
+        )
+    return member
+
+
+def _group_out(group: Group, role: str | None) -> GroupOut:
+    return GroupOut(
+        id=group.id,
+        name=group.name,
+        invite_code=group.invite_code,
+        currency=group.currency,
+        role=role,
+    )
+
+
+def _detail(db: Session, group: Group) -> GroupDetail:
+    members = db.scalars(
+        select(GroupMember).where(
+            GroupMember.group_id == group.id, GroupMember.status == STATUS_ACTIVE
+        )
+    ).all()
+    return GroupDetail(
+        id=group.id,
+        name=group.name,
+        invite_code=group.invite_code,
+        currency=group.currency,
+        members=[GroupMemberOut.model_validate(m) for m in members],
+    )
+
+
+@router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)
+def create_group(
+    body: GroupCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupOut:
+    group = Group(
+        name=body.name,
+        currency=body.currency.upper(),
+        invite_code=_unique_code(db),
+        created_by=user.id,
+    )
+    db.add(group)
+    db.flush()
+    db.add(
+        GroupMember(
+            group_id=group.id,
+            user_id=user.id,
+            role=ROLE_HOST,
+            display_name=user.display_name,
+            status=STATUS_ACTIVE,
+        )
+    )
+    db.commit()
+    db.refresh(group)
+    return _group_out(group, ROLE_HOST)
+
+
+@router.post("/join", response_model=GroupOut)
+def join_group(
+    body: GroupJoin,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupOut:
+    group = db.scalar(
+        select(Group).where(Group.invite_code == body.invite_code.strip().upper())
+    )
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid invite code")
+    existing = _membership(db, group.id, user.id, active_only=False)
+    if existing is not None:
+        if existing.status == STATUS_REMOVED:
+            existing.status = STATUS_ACTIVE
+            db.commit()
+        return _group_out(group, existing.role)
+    db.add(
+        GroupMember(
+            group_id=group.id,
+            user_id=user.id,
+            role=ROLE_MEMBER,
+            display_name=user.display_name,
+            status=STATUS_ACTIVE,
+        )
+    )
+    db.commit()
+    return _group_out(group, ROLE_MEMBER)
+
+
+@router.get("", response_model=list[GroupOut])
+def my_groups(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[GroupOut]:
+    rows = db.execute(
+        select(Group, GroupMember.role)
+        .join(GroupMember, GroupMember.group_id == Group.id)
+        .where(GroupMember.user_id == user.id, GroupMember.status == STATUS_ACTIVE)
+        .order_by(Group.created_at.desc())
+    ).all()
+    return [_group_out(group, role) for group, role in rows]
+
+
+@router.get("/{group_id}", response_model=GroupDetail)
+def group_detail(
+    group_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupDetail:
+    if _membership(db, group_id, user.id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+    return _detail(db, db.get(Group, group_id))
+
+
+@router.patch("/{group_id}", response_model=GroupDetail)
+def update_group(
+    group_id: uuid.UUID,
+    body: GroupUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupDetail:
+    _require_host(db, group_id, user.id)
+    group = db.get(Group, group_id)
+    if body.name is not None:
+        group.name = body.name
+    if body.currency is not None:
+        group.currency = body.currency.upper()
+    db.commit()
+    db.refresh(group)
+    return _detail(db, group)
+
+
+@router.delete(
+    "/{group_id}/members/{member_user_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def remove_member(
+    group_id: uuid.UUID,
+    member_user_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    _require_host(db, group_id, user.id)
+    if member_user_id == user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The host can't remove themselves",
+        )
+    target = _membership(db, group_id, member_user_id, active_only=False)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    target.status = STATUS_REMOVED
+    db.commit()
