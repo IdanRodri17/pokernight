@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { formatMinor, toMinor } from "@/lib/money";
 
+import { Settlements } from "./settlements";
+
 type BuyIn = { id: string; amount: number };
 type Player = {
   user_id: string;
@@ -283,6 +285,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         )}
       </section>
 
+      {!isOpen && (
+        <Settlements
+          sessionId={sessionId}
+          currency={cur}
+          isHost={session.is_host}
+        />
+      )}
+
       {isOpen && (
         <section className="flex flex-col gap-3 rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
           <h2 className="text-sm font-semibold text-neutral-300">You</h2>
@@ -417,8 +427,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
       <p className="text-center text-xs text-neutral-600">
         {isOpen
-          ? "Closing the night runs the balance check; settlement (who pays whom) is next."
-          : "Settlement (who pays whom) arrives in the next step."}
+          ? "Closing the night runs the balance check, then computes who pays whom."
+          : "Results will roll into the leaderboard (next step)."}
       </p>
     </main>
   );
