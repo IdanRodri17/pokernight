@@ -1,6 +1,7 @@
 """ORM models package.
 
-Import model modules here so Alembic autogenerate sees them on Base.metadata.
-(No tables yet — the first models arrive with auth in P1.)
+Import every model here so Alembic and the test suite see them on
+``Base.metadata``.
 """
 from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin  # noqa: F401
+from app.models.user import User  # noqa: F401
