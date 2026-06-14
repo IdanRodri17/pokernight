@@ -28,3 +28,28 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+# --- Guest winner identifier (P-Guest) ---
+
+
+class GuestPlayer(BaseModel):
+    name: str
+    hole_cards: list[str] = []
+    hand_description: str | None = None
+
+
+class GuestWinnerResult(BaseModel):
+    players: list[GuestPlayer] = []
+    community_cards: list[str] = []
+    winner_name: str | None = None
+    winning_hand: str | None = None
+    tie: bool = False
+    photo_quality: dict | None = None
+    cards_detected: list[str] = []
+
+
+class GuestEvaluateRequest(BaseModel):
+    player1_cards: list[str]
+    community_cards: list[str]
+    player2_cards: list[str]

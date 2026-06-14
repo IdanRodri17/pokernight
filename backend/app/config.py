@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed CORS origins. Never "*".
     cors_origins: str = "http://localhost:3000"
 
+    # Base URL of the PokerVision detection service (called by /public/winner).
+    pokervision_url: str = "https://rodri17-pokervision-backend.hf.space"
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
