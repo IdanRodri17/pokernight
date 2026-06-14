@@ -152,6 +152,33 @@ def test_close_succeeds_when_balanced(client):
     assert r.json()["status"] == "closed"
 
 
+def test_close_generates_settlements(client):
+    host = _signup(client, "seth@x.com", "Host")
+    g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    member = _signup(client, "setm@x.com", "Mem")
+    client.post("/groups/join", json={"invite_code": g["invite_code"]}, headers=_auth(member))
+    sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(host))
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(member))
+    client.put(f"/sessions/{sid}/cashout", json={"amount": 5000}, headers=_auth(host))
+    client.put(f"/sessions/{sid}/cashout", json={"amount": 15000}, headers=_auth(member))
+    client.post(f"/sessions/{sid}/close", headers=_auth(host))
+
+    setts = client.get(f"/sessions/{sid}/settlements", headers=_auth(host)).json()
+    assert len(setts) == 1
+    assert setts[0]["amount"] == 5000
+    assert setts[0]["from_name"] == "Host"  # host lost, owes the winner
+    assert setts[0]["to_name"] == "Mem"
+    assert setts[0]["status"] == "pending"
+
+    paid = client.patch(
+        f"/settlements/{setts[0]['id']}", json={"status": "paid"}, headers=_auth(host)
+    )
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "paid"
+    assert paid.json()["paid_at"] is not None
+
+
 def test_only_host_can_close(client):
     host = _signup(client, "oh@x.com", "Host")
     g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()

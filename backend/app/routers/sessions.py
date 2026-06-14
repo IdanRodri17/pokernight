@@ -24,6 +24,7 @@ from app.models.session import (
     GameSession,
     SessionPlayer,
 )
+from app.models.settlement import STATUS_PAID, STATUS_PENDING, Settlement
 from app.models.user import User
 from app.schemas import (
     BuyInCreate,
@@ -34,7 +35,10 @@ from app.schemas import (
     SessionPlayerOut,
     SessionSummary,
     SessionUpdate,
+    SettlementOut,
+    SettlementUpdate,
 )
+from app.services.settlement import simplify_debts
 
 router = APIRouter(tags=["sessions"])
 
@@ -396,5 +400,89 @@ def close_session(
     if override and (unreported or difference != 0):
         note = f"[Closed with override by {user.display_name} (off by {difference})]"
         session.notes = f"{session.notes}\n{note}" if session.notes else note
+
+    nets = [
+        (sp.user_id, sp.cash_out - buy_by_user.get(sp.user_id, 0))
+        for sp in players
+        if sp.cash_out is not None
+        and sp.cash_out - buy_by_user.get(sp.user_id, 0) != 0
+    ]
+    for from_user, to_user, amount in simplify_debts(nets):
+        db.add(
+            Settlement(
+                session_id=session.id,
+                from_user=from_user,
+                to_user=to_user,
+                amount=amount,
+                status=STATUS_PENDING,
+            )
+        )
     db.commit()
     return _session_out(db, session, user.id)
+
+
+def _settlement_out(s: Settlement, names: dict[uuid.UUID, str]) -> SettlementOut:
+    return SettlementOut(
+        id=s.id,
+        from_user_id=s.from_user,
+        from_name=names.get(s.from_user, "Unknown"),
+        to_user_id=s.to_user,
+        to_name=names.get(s.to_user, "Unknown"),
+        amount=s.amount,
+        status=s.status,
+        paid_at=s.paid_at,
+    )
+
+
+@router.get("/sessions/{session_id}/settlements", response_model=list[SettlementOut])
+def list_settlements(
+    session_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[SettlementOut]:
+    session = _get_session(db, session_id)
+    if _group_member(db, session.group_id, user.id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    names = {
+        m.user_id: m.display_name
+        for m in db.scalars(
+            select(GroupMember).where(GroupMember.group_id == session.group_id)
+        ).all()
+    }
+    settlements = db.scalars(
+        select(Settlement)
+        .where(Settlement.session_id == session_id)
+        .order_by(Settlement.amount.desc())
+    ).all()
+    return [_settlement_out(s, names) for s in settlements]
+
+
+@router.patch("/settlements/{settlement_id}", response_model=SettlementOut)
+def update_settlement(
+    settlement_id: uuid.UUID,
+    body: SettlementUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SettlementOut:
+    s = db.get(Settlement, settlement_id)
+    if s is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found")
+    session = _get_session(db, s.session_id)
+    membership = _group_member(db, session.group_id, user.id)
+    if membership is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found")
+    if user.id not in (s.from_user, s.to_user) and membership.role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the payer, payee, or host can update this payment",
+        )
+    s.status = body.status
+    s.paid_at = datetime.now(timezone.utc) if body.status == STATUS_PAID else None
+    db.commit()
+    names = {
+        m.user_id: m.display_name
+        for m in db.scalars(
+            select(GroupMember).where(GroupMember.group_id == session.group_id)
+        ).all()
+    }
+    return _settlement_out(s, names)

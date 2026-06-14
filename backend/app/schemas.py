@@ -1,6 +1,7 @@
 """Pydantic request/response schemas."""
 import uuid
-from datetime import date
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -161,3 +162,18 @@ class SessionUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=120)
     location: str | None = Field(default=None, max_length=120)
     notes: str | None = None
+
+
+class SettlementOut(BaseModel):
+    id: uuid.UUID
+    from_user_id: uuid.UUID
+    from_name: str
+    to_user_id: uuid.UUID
+    to_name: str
+    amount: int
+    status: str
+    paid_at: datetime | None = None
+
+
+class SettlementUpdate(BaseModel):
+    status: Literal["pending", "paid"]
