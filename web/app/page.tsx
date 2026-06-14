@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { ApiStatus } from "./api-status";
 
 export default function Home() {
@@ -12,15 +14,28 @@ export default function Home() {
         </p>
       </div>
 
-      <span className="rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1 text-xs font-medium text-neutral-400">
-        Phase 0 · scaffold
-      </span>
+      <div className="flex w-full flex-col gap-3">
+        <Link
+          href="/signup"
+          className="rounded-lg bg-emerald-500 px-4 py-3 text-center text-sm font-semibold text-black transition hover:bg-emerald-400"
+        >
+          Get started
+        </Link>
+        <Link
+          href="/login"
+          className="rounded-lg border border-neutral-700 px-4 py-3 text-center text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
+        >
+          Log in
+        </Link>
+        <Link
+          href="/winner"
+          className="mt-1 text-center text-sm text-neutral-400 underline decoration-neutral-700 underline-offset-4 hover:text-white"
+        >
+          Just want to see who won? Try it without an account →
+        </Link>
+      </div>
 
       <ApiStatus />
-
-      <p className="text-xs text-neutral-600">
-        Next up: auth, groups, and the money ledger.
-      </p>
     </main>
   );
 }

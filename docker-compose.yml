@@ -35,6 +35,9 @@ services:
     build: ./web
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      API_INTERNAL_URL: http://api:8000
+      AUTH_SECRET: dev-only-change-me
+      AUTH_TRUST_HOST: "true"
     ports:
       - "3000:3000"
     depends_on:
