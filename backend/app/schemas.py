@@ -1,5 +1,6 @@
 """Pydantic request/response schemas."""
 import uuid
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -95,3 +96,59 @@ class GroupDetail(BaseModel):
     invite_code: str
     currency: str
     members: list[GroupMemberOut] = []
+
+
+# --- Cash sessions (Phase 1, Step 4). Money is integer minor units. ---
+
+
+class SessionCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=120)
+    location: str | None = Field(default=None, max_length=120)
+    played_on: date | None = None
+    notes: str | None = None
+
+
+class BuyInCreate(BaseModel):
+    amount: int = Field(gt=0)  # minor units (agorot/cents)
+
+
+class CashOutSet(BaseModel):
+    amount: int = Field(ge=0)  # minor units
+
+
+class BuyInOut(BaseModel):
+    id: uuid.UUID
+    amount: int
+
+
+class SessionPlayerOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    buy_ins: list[BuyInOut] = []
+    buy_in_total: int
+    cash_out: int | None = None
+    net: int | None = None
+    confirmed: bool
+    is_me: bool
+
+
+class SessionSummary(BaseModel):
+    id: uuid.UUID
+    title: str | None = None
+    played_on: date
+    status: str
+    player_count: int
+    total_buy_ins: int
+
+
+class SessionOut(BaseModel):
+    id: uuid.UUID
+    group_id: uuid.UUID
+    title: str | None = None
+    location: str | None = None
+    played_on: date
+    status: str
+    players: list[SessionPlayerOut] = []
+    total_buy_ins: int
+    total_cash_outs: int
+    balance: int

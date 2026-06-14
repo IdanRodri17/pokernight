@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, groups, health, public
+from app.routers import auth, groups, health, public, sessions
 
 app = FastAPI(title="PokerNight API", version="0.1.0")
 
@@ -24,6 +24,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(public.router)
 app.include_router(groups.router)
+app.include_router(sessions.router)
 
 
 @app.get("/")

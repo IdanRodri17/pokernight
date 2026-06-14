@@ -1,0 +1,96 @@
+"""Cash sessions: self-reported buy-ins + cash-out, derived totals, running
+balance, self-only writes, and member-only reads."""
+
+
+def _signup(client, email, name="U"):
+    return client.post(
+        "/auth/signup",
+        json={"email": email, "password": "password123", "display_name": name},
+    ).json()["access_token"]
+
+
+def _auth(t):
+    return {"Authorization": f"Bearer {t}"}
+
+
+def _me_row(body):
+    return next(p for p in body["players"] if p["is_me"])
+
+
+def test_create_session_and_self_report(client):
+    t = _signup(client, "a@x.com", "Alice")
+    gid = client.post("/groups", json={"name": "G"}, headers=_auth(t)).json()["id"]
+    s = client.post(f"/groups/{gid}/sessions", json={"title": "Night 1"}, headers=_auth(t))
+    assert s.status_code == 201
+    sid = s.json()["id"]
+
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 5000}, headers=_auth(t))
+    body = client.post(
+        f"/sessions/{sid}/buyins", json={"amount": 5000}, headers=_auth(t)
+    ).json()
+    me = _me_row(body)
+    assert me["buy_in_total"] == 10000
+    assert len(me["buy_ins"]) == 2
+
+    body = client.put(
+        f"/sessions/{sid}/cashout", json={"amount": 12000}, headers=_auth(t)
+    ).json()
+    me = _me_row(body)
+    assert me["cash_out"] == 12000
+    assert me["net"] == 2000
+    assert body["total_buy_ins"] == 10000
+    assert body["total_cash_outs"] == 12000
+    assert body["balance"] == 2000
+
+
+def test_two_player_balance_nets_to_zero(client):
+    host = _signup(client, "h@x.com", "Host")
+    g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    member = _signup(client, "m@x.com", "Mem")
+    client.post("/groups/join", json={"invite_code": g["invite_code"]}, headers=_auth(member))
+    sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
+
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(host))
+    client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(member))
+    client.put(f"/sessions/{sid}/cashout", json={"amount": 15000}, headers=_auth(host))
+    body = client.put(
+        f"/sessions/{sid}/cashout", json={"amount": 5000}, headers=_auth(member)
+    ).json()
+
+    assert body["total_buy_ins"] == 20000
+    assert body["total_cash_outs"] == 20000
+    assert body["balance"] == 0
+    assert len(body["players"]) == 2
+
+
+def test_cannot_delete_another_players_buyin(client):
+    host = _signup(client, "h2@x.com", "Host")
+    g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    member = _signup(client, "m2@x.com", "Mem")
+    client.post("/groups/join", json={"invite_code": g["invite_code"]}, headers=_auth(member))
+    sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
+
+    body = client.post(
+        f"/sessions/{sid}/buyins", json={"amount": 5000}, headers=_auth(host)
+    ).json()
+    host_buyin_id = _me_row(body)["buy_ins"][0]["id"]
+    r = client.delete(f"/buyins/{host_buyin_id}", headers=_auth(member))
+    assert r.status_code == 403
+
+
+def test_session_view_requires_membership(client):
+    host = _signup(client, "h3@x.com")
+    g = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
+    outsider = _signup(client, "o3@x.com")
+    assert client.get(f"/sessions/{sid}", headers=_auth(outsider)).status_code == 404
+
+
+def test_list_sessions_in_group(client):
+    t = _signup(client, "l@x.com")
+    gid = client.post("/groups", json={"name": "G"}, headers=_auth(t)).json()["id"]
+    client.post(f"/groups/{gid}/sessions", json={"title": "S1"}, headers=_auth(t))
+    client.post(f"/groups/{gid}/sessions", json={"title": "S2"}, headers=_auth(t))
+    r = client.get(f"/groups/{gid}/sessions", headers=_auth(t))
+    assert r.status_code == 200
+    assert len(r.json()) == 2
