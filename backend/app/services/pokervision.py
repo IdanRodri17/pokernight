@@ -31,7 +31,12 @@ def detect_from_image(
         raise PokerVisionError(
             f"The card-reading service returned {resp.status_code}."
         )
-    return resp.json()
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise PokerVisionError(
+            "The card-reading service returned an invalid response."
+        ) from exc
 
 
 def evaluate(
@@ -54,4 +59,9 @@ def evaluate(
         raise PokerVisionError(
             f"The card-reading service returned {resp.status_code}."
         )
-    return resp.json()
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise PokerVisionError(
+            "The card-reading service returned an invalid response."
+        ) from exc

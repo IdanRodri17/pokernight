@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { apiError } from "@/lib/api-error";
+
 import { CardEditor } from "./card-editor";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const MAX_BYTES = 10 * 1024 * 1024;
 
 type Player = {
   name: string;
@@ -52,23 +55,48 @@ export default function WinnerPage() {
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file.");
+      setPhase("error");
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setError("That image is too large (max 10 MB).");
+      setPhase("error");
+      return;
+    }
     setPhase("loading");
     setError(null);
     const fd = new FormData();
     fd.append("file", file);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 100_000);
     try {
-      const res = await fetch(`${API_URL}/public/winner`, { method: "POST", body: fd });
+      const res = await fetch(`${API_URL}/public/winner`, {
+        method: "POST",
+        body: fd,
+        signal: ctrl.signal,
+      });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        throw new Error(d?.detail ?? `Server error (${res.status})`);
+        throw new Error(apiError(d, `Server error (${res.status})`));
       }
       applyResult(await res.json());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      const msg =
+        err instanceof DOMException && err.name === "AbortError"
+          ? "That took too long — the card reader may be waking up. Try again."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong";
+      setError(msg);
       setPhase("error");
+    } finally {
+      clearTimeout(timer);
     }
   }
 
+  const isHeadsUp = !result || result.players.length === 2;
   const canReevaluate =
     p1.length === 2 &&
     p2.length === 2 &&
@@ -90,7 +118,7 @@ export default function WinnerPage() {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        throw new Error(d?.detail ?? `Server error (${res.status})`);
+        throw new Error(apiError(d, `Server error (${res.status})`));
       }
       setResult(await res.json());
     } catch (err) {
@@ -177,6 +205,13 @@ export default function WinnerPage() {
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left text-sm text-amber-200">
               This photo was hard to read, so the cards below may be off — fix any
               wrong ones, or try a clearer photo.
+              {result.photo_quality.reasons?.length ? (
+                <ul className="mt-2 list-disc pl-5 text-amber-200/80">
+                  {result.photo_quality.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           )}
 
@@ -201,9 +236,16 @@ export default function WinnerPage() {
             {row(result.players[0]?.name ?? "Player 1", p1, setP1)}
             {row("Community", community, setCommunity)}
             {row(result.players[1]?.name ?? "Player 2", p2, setP2)}
-            <p className="text-left text-xs text-neutral-500">
-              Misread card? Fix it above, then re-evaluate.
-            </p>
+            {isHeadsUp ? (
+              <p className="text-left text-xs text-neutral-500">
+                Misread card? Fix it above, then re-evaluate.
+              </p>
+            ) : (
+              <p className="text-left text-xs text-amber-300/80">
+                We detected {result.players.length} players — re-evaluation
+                currently supports heads-up (2 players) only.
+              </p>
+            )}
           </div>
 
           <div className="flex gap-3">

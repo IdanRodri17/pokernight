@@ -3,6 +3,7 @@
 All settings come from the environment (or a local .env file). In Docker the
 values are injected by docker-compose; for local dev, copy .env.example to .env.
 """
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,16 +12,22 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
+    # "dev" relaxes the production guards below. Set ENVIRONMENT=production in deploys.
+    environment: str = "dev"
+
     # Postgres connection as a SQLAlchemy URL (psycopg 3 driver).
     database_url: str = (
         "postgresql+psycopg://pokernight:pokernight@localhost:5432/pokernight"
     )
 
-    # Secret used to sign/verify the API JWT (HS256). Override in every real env.
-    api_jwt_secret: str = "dev-only-change-me"
+    # Secret used to sign/verify the API JWT (HS256). MUST be overridden in prod.
+    api_jwt_secret: str = "dev-only-change-me-set-a-real-32char-secret"
 
     # Comma-separated list of allowed CORS origins. Never "*".
     cors_origins: str = "http://localhost:3000"
+
+    # Max accepted upload size for the public winner endpoint (bytes).
+    max_upload_bytes: int = 10 * 1024 * 1024
 
     # Base URL of the PokerVision detection service (called by /public/winner).
     pokervision_url: str = "https://rodri17-pokervision-backend.hf.space"
@@ -28,6 +35,19 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def _guard_production_config(self) -> "Settings":
+        if "*" in self.cors_origins_list:
+            raise ValueError('CORS_ORIGINS must list explicit origins, never "*".')
+        if self.environment.lower() != "dev":
+            secret = self.api_jwt_secret
+            if len(secret) < 32 or "change-me" in secret.lower():
+                raise ValueError(
+                    "API_JWT_SECRET must be a strong, non-default value (>=32 chars) "
+                    "outside dev. Generate one with: openssl rand -hex 32"
+                )
+        return self
 
 
 settings = Settings()

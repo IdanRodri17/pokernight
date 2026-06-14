@@ -10,6 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Strip any CRLF a Windows checkout may have introduced, so the entrypoint runs.
+RUN sed -i 's/\r$//' entrypoint.sh
+
 EXPOSE 8000
 
 # Apply migrations, then start the API (see entrypoint.sh).

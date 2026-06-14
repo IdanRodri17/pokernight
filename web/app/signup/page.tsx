@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 
+import { apiError } from "@/lib/api-error";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function SignupPage() {
@@ -32,7 +34,7 @@ export default function SignupPage() {
       setError(
         res.status === 409
           ? "That email is already registered"
-          : (detail?.detail ?? "Sign-up failed — check your details"),
+          : apiError(detail, "Sign-up failed — check your details"),
       );
       return;
     }
@@ -72,6 +74,7 @@ export default function SignupPage() {
           type="password"
           required
           minLength={8}
+          maxLength={128}
           placeholder="Password (min 8 chars)"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

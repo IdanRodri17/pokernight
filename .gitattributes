@@ -1,0 +1,4 @@
+# Normalize line endings to LF on checkout. Shell scripts MUST be LF or the
+# Docker entrypoint (sh entrypoint.sh) breaks with CRLF on Windows checkouts.
+* text=auto eol=lf
+*.sh text eol=lf
