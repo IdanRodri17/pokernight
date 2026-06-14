@@ -144,6 +144,7 @@ class SessionSummary(BaseModel):
 class SessionOut(BaseModel):
     id: uuid.UUID
     group_id: uuid.UUID
+    currency: str
     title: str | None = None
     location: str | None = None
     played_on: date

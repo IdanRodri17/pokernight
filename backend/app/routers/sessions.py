@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.group import STATUS_ACTIVE, GroupMember
+from app.models.group import STATUS_ACTIVE, Group, GroupMember
 from app.models.session import (
     STATUS_OPEN,
     TYPE_CASH,
@@ -87,6 +87,9 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
             select(GroupMember).where(GroupMember.group_id == session.group_id)
         ).all()
     }
+    currency = (
+        db.scalar(select(Group.currency).where(Group.id == session.group_id)) or "ILS"
+    )
     by_user: dict[uuid.UUID, list[BuyIn]] = defaultdict(list)
     for b in buyins:
         by_user[b.user_id].append(b)
@@ -117,6 +120,7 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
     return SessionOut(
         id=session.id,
         group_id=session.group_id,
+        currency=currency,
         title=session.title,
         location=session.location,
         played_on=session.played_on,

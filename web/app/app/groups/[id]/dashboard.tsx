@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 
+import { SessionsSection } from "./sessions-section";
+
 type Member = {
   user_id: string;
   display_name: string;
@@ -167,8 +169,10 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         </ul>
       </section>
 
+      <SessionsSection groupId={groupId} currency={detail.currency} />
+
       <p className="text-center text-xs text-neutral-600">
-        Cash sessions, settlement, and the leaderboard arrive in the next steps.
+        Settlement and the leaderboard arrive in the next steps.
       </p>
     </main>
   );
