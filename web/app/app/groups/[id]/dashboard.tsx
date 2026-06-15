@@ -13,6 +13,7 @@ type Member = {
   display_name: string;
   role: string;
   status: string;
+  is_guest: boolean;
 };
 
 type Detail = {
@@ -31,6 +32,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   const [notFound, setNotFound] = useState(false);
   const [renaming, setRenaming] = useState("");
   const [copied, setCopied] = useState(false);
+  const [guestName, setGuestName] = useState("");
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -66,6 +68,20 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       method: "DELETE",
     });
     if (res.ok) load();
+  }
+
+  async function addGuest(e: React.FormEvent) {
+    e.preventDefault();
+    const name = guestName.trim();
+    if (!name) return;
+    const res = await apiFetch(`/groups/${groupId}/members/guest`, token, {
+      method: "POST",
+      body: JSON.stringify({ display_name: name }),
+    });
+    if (res.ok) {
+      setGuestName("");
+      load();
+    }
   }
 
   function copyCode() {
@@ -155,6 +171,11 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                     Host
                   </span>
                 )}
+                {m.is_guest && (
+                  <span className="rounded-full bg-neutral-700/50 px-2 py-0.5 text-[10px] font-semibold uppercase text-neutral-300">
+                    Guest
+                  </span>
+                )}
               </span>
               {isHost && m.user_id !== myId && (
                 <button
@@ -167,6 +188,23 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             </li>
           ))}
         </ul>
+        {isHost && (
+          <form onSubmit={addGuest} className="mt-2 flex gap-2">
+            <input
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              placeholder="Add a guest player (name only)"
+              maxLength={80}
+              className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+            />
+            <button
+              type="submit"
+              className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-medium text-neutral-200 transition hover:bg-neutral-900"
+            >
+              + Guest
+            </button>
+          </form>
+        )}
       </section>
 
       <SessionsSection groupId={groupId} currency={detail.currency} />

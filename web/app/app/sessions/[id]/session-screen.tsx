@@ -34,6 +34,12 @@ type SessionData = {
   total_cash_outs: number;
   balance: number;
 };
+type RosterMember = {
+  user_id: string;
+  display_name: string;
+  is_guest: boolean;
+  role: string;
+};
 type CloseBlock = {
   reason: string;
   total_buy_ins: number;
@@ -51,6 +57,7 @@ type CloseBlock = {
 export function SessionScreen({ sessionId }: { sessionId: string }) {
   const { data } = useSession();
   const token = data?.accessToken;
+  const myId = data?.user?.id;
   const [session, setSession] = useState<SessionData | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [titleInput, setTitleInput] = useState("");
@@ -59,6 +66,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeBlock, setCloseBlock] = useState<CloseBlock | null>(null);
+  const [roster, setRoster] = useState<RosterMember[]>([]);
+  const [selectedId, setSelectedId] = useState("");
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -76,6 +85,17 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     load();
   }, [load]);
 
+  // Host needs the roster (incl. guests) to report on their behalf.
+  useEffect(() => {
+    if (!token || !session?.is_host) return;
+    apiFetch(`/groups/${session.group_id}`, token).then(async (res) => {
+      if (res.ok) {
+        const g = await res.json();
+        setRoster(g.members ?? []);
+      }
+    });
+  }, [token, session?.is_host, session?.group_id]);
+
   async function rename(e: React.FormEvent) {
     e.preventDefault();
     const t = titleInput.trim();
@@ -91,10 +111,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     e.preventDefault();
     const minor = toMinor(rebuy);
     if (minor === null || minor <= 0) return;
+    const forSelf = !selectedId || selectedId === myId;
     setBusy(true);
     const res = await apiFetch(`/sessions/${sessionId}/buyins`, token, {
       method: "POST",
-      body: JSON.stringify({ amount: minor }),
+      body: JSON.stringify({
+        amount: minor,
+        ...(forSelf ? {} : { user_id: selectedId }),
+      }),
     });
     setBusy(false);
     if (res.ok) {
@@ -107,10 +131,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     e.preventDefault();
     const minor = toMinor(cashout);
     if (minor === null) return;
+    const forSelf = !selectedId || selectedId === myId;
     setBusy(true);
     const res = await apiFetch(`/sessions/${sessionId}/cashout`, token, {
       method: "PUT",
-      body: JSON.stringify({ amount: minor }),
+      body: JSON.stringify({
+        amount: minor,
+        ...(forSelf ? {} : { user_id: selectedId }),
+      }),
     });
     setBusy(false);
     if (res.ok) {
@@ -172,6 +200,10 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const me = session.players.find((p) => p.is_me);
   const isOpen = session.status === "open";
   const balanced = session.balance === 0 && session.total_cash_outs > 0;
+  const reportFor = selectedId || myId || "";
+  const reportTarget = session.players.find((p) => p.user_id === reportFor);
+  const reportSelf = reportFor === myId;
+  const guests = roster.filter((m) => m.is_guest);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-6 py-8">
@@ -295,14 +327,34 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
       {isOpen && (
         <section className="flex flex-col gap-3 rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
-          <h2 className="text-sm font-semibold text-neutral-300">You</h2>
+          {session.is_host && guests.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <h2 className="shrink-0 text-sm font-semibold text-neutral-300">
+                Report for
+              </h2>
+              <select
+                value={reportFor}
+                onChange={(e) => setSelectedId(e.target.value)}
+                className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-sm outline-none focus:border-neutral-600"
+              >
+                <option value={myId}>You</option>
+                {guests.map((g) => (
+                  <option key={g.user_id} value={g.user_id}>
+                    {g.display_name} (guest)
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <h2 className="text-sm font-semibold text-neutral-300">You</h2>
+          )}
 
           <form onSubmit={addBuyIn} className="flex gap-2">
             <input
               inputMode="decimal"
               value={rebuy}
               onChange={(e) => setRebuy(e.target.value)}
-              placeholder={me ? "Rebuy amount" : "Your buy-in"}
+              placeholder={reportTarget ? "Rebuy amount" : "Buy-in amount"}
               className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
             />
             <button
@@ -310,13 +362,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               disabled={busy}
               className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
             >
-              {me ? "+ Rebuy" : "Buy in"}
+              {reportTarget ? "+ Rebuy" : "Buy in"}
             </button>
           </form>
 
-          {me && me.buy_ins.length > 0 && (
+          {reportTarget && reportTarget.buy_ins.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {me.buy_ins.map((b) => (
+              {reportTarget.buy_ins.map((b) => (
                 <span
                   key={b.id}
                   className="inline-flex items-center gap-1 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs"
@@ -340,8 +392,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               value={cashout}
               onChange={(e) => setCashout(e.target.value)}
               placeholder={
-                me?.cash_out != null
-                  ? `Cash-out (now ${formatMinor(me.cash_out, cur)})`
+                reportTarget?.cash_out != null
+                  ? `Cash-out (now ${formatMinor(reportTarget.cash_out, cur)})`
                   : "Cash-out amount"
               }
               className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
@@ -355,7 +407,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             </button>
           </form>
 
-          {me &&
+          {reportSelf &&
+            me &&
             (me.confirmed ? (
               <p className="text-sm text-emerald-300">✓ You&apos;ve confirmed your numbers</p>
             ) : (
