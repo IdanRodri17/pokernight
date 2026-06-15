@@ -69,6 +69,10 @@ class GroupJoin(BaseModel):
     invite_code: str = Field(min_length=1, max_length=16)
 
 
+class GuestMemberCreate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+
+
 class GroupUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
@@ -89,6 +93,7 @@ class GroupMemberOut(BaseModel):
     display_name: str
     role: str
     status: str
+    is_guest: bool = False
 
 
 class GroupDetail(BaseModel):
@@ -111,10 +116,12 @@ class SessionCreate(BaseModel):
 
 class BuyInCreate(BaseModel):
     amount: int = Field(gt=0)  # minor units (agorot/cents)
+    user_id: uuid.UUID | None = None  # host may report for another member
 
 
 class CashOutSet(BaseModel):
     amount: int = Field(ge=0)  # minor units
+    user_id: uuid.UUID | None = None  # host may report for another member
 
 
 class BuyInOut(BaseModel):
@@ -125,6 +132,7 @@ class BuyInOut(BaseModel):
 class SessionPlayerOut(BaseModel):
     user_id: uuid.UUID
     display_name: str
+    is_guest: bool = False
     buy_ins: list[BuyInOut] = []
     buy_in_total: int
     cash_out: int | None = None

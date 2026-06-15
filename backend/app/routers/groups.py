@@ -28,6 +28,7 @@ from app.schemas import (
     GroupMemberOut,
     GroupOut,
     GroupUpdate,
+    GuestMemberCreate,
 )
 
 router = APIRouter(prefix="/groups", tags=["groups"])
@@ -88,12 +89,28 @@ def _detail(db: Session, group: Group) -> GroupDetail:
             GroupMember.group_id == group.id, GroupMember.status == STATUS_ACTIVE
         )
     ).all()
+    guest_ids = set(
+        db.scalars(
+            select(User.id).where(
+                User.id.in_([m.user_id for m in members]), User.is_guest.is_(True)
+            )
+        ).all()
+    )
     return GroupDetail(
         id=group.id,
         name=group.name,
         invite_code=group.invite_code,
         currency=group.currency,
-        members=[GroupMemberOut.model_validate(m) for m in members],
+        members=[
+            GroupMemberOut(
+                user_id=m.user_id,
+                display_name=m.display_name,
+                role=m.role,
+                status=m.status,
+                is_guest=m.user_id in guest_ids,
+            )
+            for m in members
+        ],
     )
 
 
@@ -217,3 +234,42 @@ def remove_member(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
     target.status = STATUS_REMOVED
     db.commit()
+
+
+@router.post(
+    "/{group_id}/members/guest",
+    response_model=GroupMemberOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_guest(
+    group_id: uuid.UUID,
+    body: GuestMemberCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupMemberOut:
+    _require_host(db, group_id, user.id)
+    ghost = User(
+        email=f"guest-{uuid.uuid4().hex}@guests.pokernight.local",
+        password_hash="!",  # unusable hash -> a guest can never log in
+        display_name=body.display_name,
+        is_guest=True,
+    )
+    db.add(ghost)
+    db.flush()
+    db.add(
+        GroupMember(
+            group_id=group_id,
+            user_id=ghost.id,
+            role=ROLE_MEMBER,
+            display_name=body.display_name,
+            status=STATUS_ACTIVE,
+        )
+    )
+    db.commit()
+    return GroupMemberOut(
+        user_id=ghost.id,
+        display_name=body.display_name,
+        role=ROLE_MEMBER,
+        status=STATUS_ACTIVE,
+        is_guest=True,
+    )

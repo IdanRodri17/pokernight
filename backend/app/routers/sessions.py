@@ -82,6 +82,26 @@ def _ensure_player(db: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> Se
     return sp
 
 
+def _resolve_target(
+    db: Session, session: GameSession, caller: User, target_user_id: uuid.UUID | None
+) -> uuid.UUID:
+    """Self by default; the host may report for another member (e.g. a guest)."""
+    if target_user_id is None or target_user_id == caller.id:
+        return caller.id
+    caller_member = _group_member(db, session.group_id, caller.id)
+    if caller_member is None or caller_member.role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the host can report for another player",
+        )
+    if _group_member(db, session.group_id, target_user_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="That player isn't in this group",
+        )
+    return target_user_id
+
+
 def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> SessionOut:
     players = db.scalars(
         select(SessionPlayer).where(SessionPlayer.session_id == session.id)
@@ -93,6 +113,13 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
         select(GroupMember).where(GroupMember.group_id == session.group_id)
     ).all()
     names = {m.user_id: m.display_name for m in members}
+    guest_ids = set(
+        db.scalars(
+            select(User.id).where(
+                User.id.in_([m.user_id for m in members]), User.is_guest.is_(True)
+            )
+        ).all()
+    )
     caller_role = next((m.role for m in members if m.user_id == caller_id), None)
     is_host = caller_role == ROLE_HOST
     can_rename = is_host or session.created_by == caller_id
@@ -123,6 +150,7 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
                 net=net,
                 confirmed=sp.confirmed,
                 is_me=sp.user_id == caller_id,
+                is_guest=sp.user_id in guest_ids,
             )
         )
     out_players.sort(key=lambda p: p.display_name.lower())
@@ -267,8 +295,9 @@ def add_buyin(
 ) -> SessionOut:
     session = _get_session(db, session_id)
     _require_open_member(db, session, user.id)
-    _ensure_player(db, session_id, user.id)
-    db.add(BuyIn(session_id=session_id, user_id=user.id, amount=body.amount))
+    target = _resolve_target(db, session, user, body.user_id)
+    _ensure_player(db, session_id, target)
+    db.add(BuyIn(session_id=session_id, user_id=target, amount=body.amount))
     db.commit()
     return _session_out(db, session, user.id)
 
@@ -282,12 +311,14 @@ def delete_buyin(
     buyin = db.get(BuyIn, buy_in_id)
     if buyin is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buy-in not found")
-    if buyin.user_id != user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only remove your own buy-ins",
-        )
     session = _get_session(db, buyin.session_id)
+    if buyin.user_id != user.id:
+        member = _group_member(db, session.group_id, user.id)
+        if member is None or member.role != ROLE_HOST:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only remove your own buy-ins",
+            )
     if session.status != STATUS_OPEN:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="This session is no longer open"
@@ -306,7 +337,8 @@ def set_cashout(
 ) -> SessionOut:
     session = _get_session(db, session_id)
     _require_open_member(db, session, user.id)
-    sp = _ensure_player(db, session_id, user.id)
+    target = _resolve_target(db, session, user, body.user_id)
+    sp = _ensure_player(db, session_id, target)
     sp.cash_out = body.amount
     db.commit()
     return _session_out(db, session, user.id)
