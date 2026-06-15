@@ -185,3 +185,46 @@ class SettlementOut(BaseModel):
 
 class SettlementUpdate(BaseModel):
     status: Literal["pending", "paid"]
+
+
+# --- Leaderboard + head-to-head (Phase 1, Step 7). Money is integer minor units. ---
+
+
+class LeaderboardEntryOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    is_guest: bool = False
+    is_me: bool = False
+    net_profit: int  # SUM(net) across the player's closed-session results
+    biggest_night: int | None = None  # MAX(net); None if no results yet
+    sessions_played: int  # closed sessions where the player reported a cash-out
+    wins: int  # results with net > 0
+    win_rate: float | None = None  # wins / sessions_played (0..1); None if no results
+    total_buy_in_volume: int  # SUM of buy-ins across those results
+    most_rebuys: int  # most rebuys (buy-ins beyond the first) in a single night
+    current_streak: int  # +N winning run / -N losing run from the latest game
+
+
+class LeaderboardOut(BaseModel):
+    group_id: uuid.UUID
+    currency: str
+    range: str  # "all" | "year" | "month"
+    entries: list[LeaderboardEntryOut] = []
+
+
+class HeadToHeadPlayer(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    is_guest: bool = False
+
+
+class HeadToHeadOut(BaseModel):
+    group_id: uuid.UUID
+    currency: str
+    range: str
+    player_a: HeadToHeadPlayer
+    player_b: HeadToHeadPlayer
+    a_paid_b: int  # SUM(settlements A -> B)
+    b_paid_a: int  # SUM(settlements B -> A)
+    net: int  # b_paid_a - a_paid_b, from A's perspective (+ = A is up on B)
+    settlement_count: int  # number of settlement rows between the two players
