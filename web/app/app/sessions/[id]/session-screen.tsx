@@ -318,11 +318,20 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       </section>
 
       {!isOpen && (
-        <Settlements
-          sessionId={sessionId}
-          currency={cur}
-          isHost={session.is_host}
-        />
+        <>
+          {session.players.some((p) => p.cash_out === null) && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+              Some players were never cashed out, so this settle-up is incomplete.
+              For a clean result, run a session where everyone has a cash-out and
+              the totals balance.
+            </div>
+          )}
+          <Settlements
+            sessionId={sessionId}
+            currency={cur}
+            isHost={session.is_host}
+          />
+        </>
       )}
 
       {isOpen && (
