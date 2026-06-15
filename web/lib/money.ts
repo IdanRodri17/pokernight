@@ -21,3 +21,14 @@ export function toMinor(input: string): number | null {
   if (!Number.isFinite(n) || n < 0) return null;
   return Math.round(n * 100);
 }
+
+/** Parse a signed major-unit input (e.g. "-50", "+100", "12.50") into integer
+ *  minor units — for a net result, which can be a loss. Rejects malformed input
+ *  (e.g. "-+50", "50abc") rather than coercing it. */
+export function toSignedMinor(input: string): number | null {
+  const trimmed = input.trim();
+  if (!/^[+-]?\d+(\.\d+)?$/.test(trimmed)) return null;
+  const magnitude = toMinor(trimmed.replace(/^[+-]/, ""));
+  if (magnitude === null) return null;
+  return trimmed.startsWith("-") ? -magnitude : magnitude;
+}

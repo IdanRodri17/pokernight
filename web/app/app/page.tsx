@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { auth } from "@/auth";
 
 import { Groups } from "./groups";
@@ -21,6 +23,14 @@ export default async function AppHome() {
         <h1 className="text-2xl font-bold tracking-tight">🃏 PokerNight</h1>
         <p className="text-sm text-neutral-400">Your home game, organized.</p>
       </div>
+
+      <Link
+        href="/app/bankroll"
+        className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
+      >
+        <span className="font-medium">📈 My Bankroll</span>
+        <span className="text-xs text-neutral-500">your lifetime results →</span>
+      </Link>
 
       <Groups />
     </main>
