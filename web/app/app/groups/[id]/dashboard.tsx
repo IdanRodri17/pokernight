@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 
+import { Leaderboard } from "./leaderboard";
 import { SessionsSection } from "./sessions-section";
 
 type Member = {
@@ -209,9 +210,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
 
       <SessionsSection groupId={groupId} currency={detail.currency} />
 
-      <p className="text-center text-xs text-neutral-600">
-        Settlement and the leaderboard arrive in the next steps.
-      </p>
+      <Leaderboard groupId={groupId} currency={detail.currency} />
     </main>
   );
 }
