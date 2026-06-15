@@ -284,3 +284,40 @@ class PersonalEntryOut(BaseModel):
     net: int
     duration_min: int | None = None
     notes: str | None = None
+
+
+# --- My Bankroll aggregation (Phase 1B.2). Money is integer minor units. ---
+
+
+class BankrollLocation(BaseModel):
+    location: str
+    net: int
+    count: int
+
+
+class BankrollPoint(BaseModel):
+    date: date
+    cumulative_net: int
+
+
+class BankrollTimelineItem(BaseModel):
+    date: date
+    location: str
+    net: int
+    source: str  # "manual" | "group"
+    ref_id: uuid.UUID  # entry id (manual) or session id (group), for navigation
+
+
+class BankrollOut(BaseModel):
+    range: str  # "all" | "year" | "month"
+    total_net: int  # lifetime net across both sources
+    sessions_count: int
+    win_rate: float | None = None
+    avg_session: int | None = None
+    biggest_win: int | None = None
+    biggest_loss: int | None = None
+    hours: float | None = None
+    hourly_rate: int | None = None
+    by_location: list[BankrollLocation] = []
+    series: list[BankrollPoint] = []
+    timeline: list[BankrollTimelineItem] = []

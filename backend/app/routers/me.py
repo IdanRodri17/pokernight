@@ -6,6 +6,9 @@ a user can never see or touch another user's entries (not-owner -> 404, so row
 existence isn't leaked). Money is integer minor units.
 """
 import uuid
+from collections import defaultdict
+from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -14,14 +17,37 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user
 from app.models.personal_entry import PersonalEntry
+from app.models.session import STATUS_CLOSED, BuyIn, GameSession, SessionPlayer
 from app.models.user import User
 from app.schemas import (
+    BankrollLocation,
+    BankrollOut,
+    BankrollPoint,
+    BankrollTimelineItem,
     PersonalEntryCreate,
     PersonalEntryOut,
     PersonalEntryUpdate,
 )
+from app.services.bankroll import (
+    SOURCE_GROUP,
+    SOURCE_MANUAL,
+    BankrollResult,
+    aggregate,
+)
 
 router = APIRouter(prefix="/me", tags=["bankroll"])
+
+Range = Literal["all", "year", "month"]
+
+
+def _range_start(range: str) -> date | None:
+    """Calendar window: 'year' = since Jan 1, 'month' = since the 1st."""
+    today = date.today()
+    if range == "year":
+        return date(today.year, 1, 1)
+    if range == "month":
+        return date(today.year, today.month, 1)
+    return None  # "all"
 
 
 def _own_entry(db: Session, entry_id: uuid.UUID, user_id: uuid.UUID) -> PersonalEntry:
@@ -100,3 +126,110 @@ def delete_entry(
     entry = _own_entry(db, entry_id, user.id)
     db.delete(entry)
     db.commit()
+
+
+def _manual_results(
+    db: Session, user_id: uuid.UUID, start: date | None
+) -> list[BankrollResult]:
+    q = select(PersonalEntry).where(PersonalEntry.user_id == user_id)
+    if start is not None:
+        q = q.where(PersonalEntry.played_on >= start)
+    return [
+        BankrollResult(
+            played_on=e.played_on,
+            location=e.location,
+            net=e.net,
+            source=SOURCE_MANUAL,
+            ref_id=e.id,
+            duration_min=e.duration_min,
+        )
+        for e in db.scalars(q).all()
+    ]
+
+
+def _group_results(
+    db: Session, user_id: uuid.UUID, start: date | None
+) -> list[BankrollResult]:
+    """The user's net from each CLOSED group session they played (a reported
+    cash-out). Pulled live — never copied into personal_entries."""
+    players = db.scalars(
+        select(SessionPlayer).where(
+            SessionPlayer.user_id == user_id, SessionPlayer.cash_out.is_not(None)
+        )
+    ).all()
+    if not players:
+        return []
+    session_ids = [sp.session_id for sp in players]
+    sessions = {
+        s.id: s
+        for s in db.scalars(
+            select(GameSession).where(
+                GameSession.id.in_(session_ids), GameSession.status == STATUS_CLOSED
+            )
+        ).all()
+    }
+    buy_total: dict[uuid.UUID, int] = defaultdict(int)
+    for b in db.scalars(
+        select(BuyIn).where(BuyIn.session_id.in_(session_ids), BuyIn.user_id == user_id)
+    ).all():
+        buy_total[b.session_id] += b.amount
+
+    results: list[BankrollResult] = []
+    for sp in players:
+        session = sessions.get(sp.session_id)
+        if session is None:  # not closed
+            continue
+        if start is not None and session.played_on < start:
+            continue
+        results.append(
+            BankrollResult(
+                played_on=session.played_on,
+                location=session.title or session.location or "Group game",
+                net=sp.cash_out - buy_total.get(sp.session_id, 0),
+                source=SOURCE_GROUP,
+                ref_id=session.id,
+                duration_min=None,
+            )
+        )
+    return results
+
+
+@router.get("/bankroll", response_model=BankrollOut)
+def bankroll(
+    range: Range = "all",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BankrollOut:
+    start = _range_start(range)
+    # Two disjoint sources; manual entries and group sessions never overlap.
+    results = _manual_results(db, user.id, start) + _group_results(db, user.id, start)
+    stats = aggregate(results)
+    return BankrollOut(
+        range=range,
+        total_net=stats.total_net,
+        sessions_count=stats.sessions_count,
+        win_rate=stats.win_rate,
+        avg_session=stats.avg_session,
+        biggest_win=stats.biggest_win,
+        biggest_loss=stats.biggest_loss,
+        hours=stats.hours,
+        hourly_rate=stats.hourly_rate,
+        by_location=[
+            BankrollLocation(location=s.location, net=s.net, count=s.count)
+            for s in stats.by_location
+        ],
+        series=[
+            BankrollPoint(date=p.played_on, cumulative_net=p.cumulative_net)
+            for p in stats.series
+        ],
+        timeline=[
+            BankrollTimelineItem(
+                date=r.played_on,
+                location=r.location,
+                net=r.net,
+                source=r.source,
+                ref_id=r.ref_id,
+            )
+            for r in stats.timeline
+        ],
+    )
