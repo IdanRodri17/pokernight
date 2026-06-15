@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class SignupRequest(BaseModel):
@@ -228,3 +228,59 @@ class HeadToHeadOut(BaseModel):
     b_paid_a: int  # SUM(settlements B -> A)
     net: int  # b_paid_a - a_paid_b, from A's perspective (+ = A is up on B)
     settlement_count: int  # number of settlement rows between the two players
+
+
+# --- Personal bankroll entries (Phase 1B). Money is integer minor units. ---
+
+
+def resolve_net(net: int | None, buy_in: int | None, cash_out: int | None) -> int:
+    """The §6B rule: an entry is either Quick (net alone) or Detailed (both
+    buy_in and cash_out, with net derived). buy_in and cash_out must travel as a
+    pair, and when both are present a supplied net must match cash_out - buy_in."""
+    if (buy_in is None) != (cash_out is None):
+        raise ValueError("Provide both buy_in and cash_out, or neither (use net alone)")
+    if buy_in is not None and cash_out is not None:
+        computed = cash_out - buy_in
+        if net is not None and net != computed:
+            raise ValueError("net must equal cash_out - buy_in")
+        return computed
+    if net is None:
+        raise ValueError("Provide net, or both buy_in and cash_out")
+    return net
+
+
+class PersonalEntryCreate(BaseModel):
+    played_on: date
+    location: str = Field(min_length=1, max_length=120)
+    net: int | None = None  # minor units; may be negative (a losing night)
+    buy_in: int | None = Field(default=None, ge=0)
+    cash_out: int | None = Field(default=None, ge=0)
+    game_type: str | None = Field(default=None, max_length=80)
+    stakes: str | None = Field(default=None, max_length=40)
+    duration_min: int | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _resolve_net(self) -> "PersonalEntryCreate":
+        self.net = resolve_net(self.net, self.buy_in, self.cash_out)
+        return self
+
+
+class PersonalEntryUpdate(PersonalEntryCreate):
+    """Edits are a full replace of the editable fields (the form resubmits all
+    of them), so the same validation applies."""
+
+
+class PersonalEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    played_on: date
+    location: str
+    game_type: str | None = None
+    stakes: str | None = None
+    buy_in: int | None = None
+    cash_out: int | None = None
+    net: int
+    duration_min: int | None = None
+    notes: str | None = None
