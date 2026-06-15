@@ -9,9 +9,35 @@ existing **PokerVision** service) is one feature; the spine is the money ledger.
 
 ## Status
 
-**Phase 0 — scaffold.** A clean running shell: FastAPI + Postgres + Alembic
-backend, Next.js + TypeScript + Tailwind frontend, wired together with Docker
-Compose. No features yet — auth lands next (Phase 1).
+**Phase 1 — the Ledger (in progress).** The money spine is built end-to-end: a
+group can run a full cash night, self-report buy-ins and cash-outs, get blocked
+on a miscount, settle up with minimal who-pays-whom transfers, and see the
+lifetime leaderboard with head-to-head records.
+
+Shipped so far:
+
+- **Auth** — Auth.js v5 (Credentials + JWT) on the web, a dedicated `API_JWT_SECRET`
+  (HS256) verified by the backend; protected `/app`, public landing + login/signup.
+- **Guest winner identifier** — a public, no-signup `/winner` route that runs the
+  PokerVision pipeline and nudges sign-up (the conversion hook).
+- **Groups & membership** — create, join by invite code, group dashboard, host
+  controls, host-managed **guest players**.
+- **Cash sessions** — live session screen with self-reported buy-ins / rebuys /
+  cash-out, derived per-player net, and a live balance indicator.
+- **Session lifecycle** — confirm, host close, and a **balance check** that blocks
+  a close when cash-outs don't equal buy-ins (with a per-player breakdown and an
+  explicit host override).
+- **Settlement** — on close, the minimal set of transfers is computed (greedy debt
+  simplification) and shown on a who-pays-whom screen with payment deep-links and
+  mark-as-paid.
+- **Leaderboard & head-to-head** — a group-scoped, all-time / this-year / this-month
+  leaderboard (net profit, biggest night, win rate, sessions, buy-in volume, most
+  rebuys, current streak), a per-member stats screen, and a head-to-head comparator
+  ("you've taken ₪230 off Mike this year").
+
+Up next: the personal **bankroll tracker** (Phase 1B) and the social **feed**
+(Phase 2). See [`PokerNight_build_spec.md`](./PokerNight_build_spec.md) §13 for the
+full build order.
 
 ## Architecture
 
