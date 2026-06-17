@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { apiError } from "@/lib/api-error";
-
-import { CardEditor } from "./card-editor";
+import { CardEditor } from "@/lib/card-editor";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const MAX_BYTES = 10 * 1024 * 1024;

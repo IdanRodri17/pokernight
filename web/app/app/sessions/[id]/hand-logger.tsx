@@ -1,0 +1,405 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
+
+import { apiError } from "@/lib/api-error";
+import { apiFetch } from "@/lib/api";
+import { CardEditor } from "@/lib/card-editor";
+import { toMinor } from "@/lib/money";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+const TAGS = [
+  { key: "bad_beat", label: "Bad beat" },
+  { key: "hero_call", label: "Hero call" },
+  { key: "bluff", label: "Bluff" },
+];
+
+type DetectPlayer = { name: string | null; hole_cards: string[] };
+type DetectResult = {
+  board: string[];
+  players: DetectPlayer[];
+  quality: { ok: boolean; reasons: string[]; cards_detected: number };
+};
+type Player = { name: string; hole_cards: string[]; won: boolean };
+type Phase = "idle" | "loading" | "confirm" | "saving";
+
+function replaceAt(arr: string[], i: number, value: string): string[] {
+  return arr.map((c, idx) => (idx === i ? value : c));
+}
+
+export function HandLogger({ sessionId }: { sessionId: string }) {
+  const { data } = useSession();
+  const token = data?.accessToken;
+  const router = useRouter();
+
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [error, setError] = useState("");
+
+  const [board, setBoard] = useState<string[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [pot, setPot] = useState("");
+  const [notes, setNotes] = useState("");
+  const [quality, setQuality] = useState<DetectResult["quality"] | null>(null);
+
+  const loadSession = useCallback(async () => {
+    if (!token) return;
+    const res = await apiFetch(`/sessions/${sessionId}`, token);
+    if (res.ok) setGroupId((await res.json()).group_id);
+    else if (res.status === 404) setNotFound(true);
+  }, [token, sessionId]);
+
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!token) {
+      setError("Still signing you in — try again in a moment.");
+      return;
+    }
+    setPhase("loading");
+    setError("");
+    const fd = new FormData();
+    fd.append("file", file);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 100_000);
+    try {
+      const res = await fetch(`${API_URL}/hands/detect`, {
+        method: "POST",
+        body: fd,
+        headers: { Authorization: `Bearer ${token}` },
+        signal: ctrl.signal,
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(apiError(body, `Couldn't read the photo (${res.status})`));
+      const r = body as DetectResult;
+      setBoard(r.board ?? []);
+      setPlayers(
+        (r.players ?? []).map((p, i) => ({
+          name: p.name || `Player ${i + 1}`,
+          hole_cards: p.hole_cards ?? [],
+          won: false,
+        })),
+      );
+      setQuality(r.quality ?? null);
+      setPhase("confirm");
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === "AbortError"
+          ? "That took too long — the card reader may be waking up. Try again."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong";
+      setError(msg);
+      setPhase("idle");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function setPlayer(i: number, patch: Partial<Player>) {
+    setPlayers((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
+  }
+
+  const canSave =
+    board.length >= 3 &&
+    board.length <= 5 &&
+    players.length >= 1 &&
+    players.every((p) => p.name.trim().length > 0);
+
+  async function save() {
+    if (!groupId) return;
+    let potMinor: number | null = null;
+    if (pot.trim()) {
+      potMinor = toMinor(pot);
+      if (potMinor === null) {
+        setError("Pot must be a number, e.g. 120.");
+        return;
+      }
+    }
+    setPhase("saving");
+    setError("");
+    const res = await apiFetch(`/groups/${groupId}/hands`, token, {
+      method: "POST",
+      body: JSON.stringify({
+        board,
+        players: players.map((p) => ({
+          name: p.name.trim(),
+          hole_cards: p.hole_cards,
+          won: p.won,
+        })),
+        tags,
+        pot: potMinor,
+        notes: notes.trim() || null,
+        session_id: sessionId,
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    if (res.ok) {
+      router.push(`/app/hands/${body.id}`);
+    } else {
+      setError(apiError(body, "Couldn't save the hand"));
+      setPhase("confirm");
+    }
+  }
+
+  if (notFound) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-neutral-400">That session doesn&apos;t exist or isn&apos;t yours.</p>
+        <Link href="/app" className="text-sm text-emerald-400 hover:underline">
+          ← Back to your groups
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
+      <Link
+        href={`/app/sessions/${sessionId}`}
+        className="text-sm text-neutral-500 hover:text-neutral-300"
+      >
+        ← Back to session
+      </Link>
+      <h1 className="text-2xl font-bold tracking-tight">📸 Log the hand</h1>
+
+      {phase === "idle" && (
+        <div className="flex flex-col items-center gap-4 py-6">
+          <p className="text-center text-sm text-neutral-400">
+            Snap the table at showdown — we&apos;ll read the board and hole cards, then
+            you confirm.
+          </p>
+          <label className="cursor-pointer rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-black transition hover:bg-emerald-400">
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={onFile}
+            />
+            Take / upload a photo
+          </label>
+          {error && <p className="text-sm text-red-400">{error}</p>}
+        </div>
+      )}
+
+      {phase === "loading" && (
+        <div className="flex flex-col items-center gap-3 py-10">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-400 border-t-transparent" />
+          <p className="text-sm text-neutral-400">
+            Reading the table… the first read can take ~30s while the model wakes up.
+          </p>
+        </div>
+      )}
+
+      {(phase === "confirm" || phase === "saving") && (
+        <div className="flex flex-col gap-5">
+          {quality && quality.ok === false && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+              This photo was hard to read — double-check the cards below, or
+              <button onClick={() => setPhase("idle")} className="ml-1 underline">
+                retake the photo
+              </button>
+              .
+              {quality.reasons?.length ? (
+                <ul className="mt-2 list-disc pl-5 text-amber-200/80">
+                  {quality.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )}
+
+          {/* Board */}
+          <section className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-neutral-400">Board (3–5)</h2>
+              <div className="flex gap-2 text-xs">
+                <button
+                  onClick={() => setBoard((b) => (b.length < 5 ? [...b, "AS"] : b))}
+                  disabled={board.length >= 5}
+                  className="text-emerald-400 disabled:opacity-40"
+                >
+                  + card
+                </button>
+                <button
+                  onClick={() => setBoard((b) => b.slice(0, -1))}
+                  disabled={board.length === 0}
+                  className="text-neutral-400 disabled:opacity-40"
+                >
+                  − card
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {board.length === 0 && <span className="text-sm text-neutral-600">—</span>}
+              {board.map((c, i) => (
+                <CardEditor key={i} card={c} onChange={(v) => setBoard(replaceAt(board, i, v))} />
+              ))}
+            </div>
+          </section>
+
+          {/* Players */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-neutral-400">Players</h2>
+              <button
+                onClick={() =>
+                  setPlayers((p) => [
+                    ...p,
+                    { name: `Player ${p.length + 1}`, hole_cards: ["AS", "KS"], won: false },
+                  ])
+                }
+                className="text-xs text-emerald-400"
+              >
+                + player
+              </button>
+            </div>
+            {players.map((p, pi) => (
+              <div
+                key={pi}
+                className={`rounded-xl border p-4 ${
+                  p.won ? "border-emerald-700/50 bg-emerald-500/5" : "border-neutral-800 bg-neutral-900/40"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    value={p.name}
+                    onChange={(e) => setPlayer(pi, { name: e.target.value })}
+                    maxLength={80}
+                    className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
+                  />
+                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={p.won}
+                      onChange={(e) => setPlayer(pi, { won: e.target.checked })}
+                    />
+                    Won
+                  </label>
+                  <button
+                    onClick={() => setPlayers((arr) => arr.filter((_, idx) => idx !== pi))}
+                    className="shrink-0 text-xs text-red-400/80 hover:text-red-400"
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {p.hole_cards.map((c, ci) => (
+                    <CardEditor
+                      key={ci}
+                      card={c}
+                      onChange={(v) => setPlayer(pi, { hole_cards: replaceAt(p.hole_cards, ci, v) })}
+                    />
+                  ))}
+                  <button
+                    onClick={() =>
+                      setPlayer(pi, {
+                        hole_cards: p.hole_cards.length < 2 ? [...p.hole_cards, "AS"] : p.hole_cards,
+                      })
+                    }
+                    disabled={p.hole_cards.length >= 2}
+                    className="text-xs text-emerald-400 disabled:opacity-40"
+                  >
+                    + card
+                  </button>
+                  {p.hole_cards.length > 0 && (
+                    <button
+                      onClick={() => setPlayer(pi, { hole_cards: p.hole_cards.slice(0, -1) })}
+                      className="text-xs text-neutral-400"
+                    >
+                      − card
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
+
+          {/* Tags */}
+          <section>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-400">Tags</h2>
+            <div className="flex flex-wrap gap-2">
+              {TAGS.map((t) => {
+                const on = tags.includes(t.key);
+                return (
+                  <button
+                    key={t.key}
+                    onClick={() =>
+                      setTags((cur) =>
+                        on ? cur.filter((x) => x !== t.key) : [...cur, t.key],
+                      )
+                    }
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                      on
+                        ? "border-emerald-600/50 bg-emerald-500/15 text-emerald-300"
+                        : "border-neutral-700 text-neutral-400 hover:text-neutral-200"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Pot + notes */}
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-neutral-500">Pot (optional)</span>
+            <input
+              inputMode="decimal"
+              value={pot}
+              onChange={(e) => setPot(e.target.value)}
+              placeholder="0.00"
+              className="rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-neutral-500">Notes (optional)</span>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              maxLength={2000}
+              className="rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+            />
+          </label>
+
+          {error && <p className="text-sm text-red-400">{error}</p>}
+
+          <div className="flex gap-2">
+            <button
+              onClick={save}
+              disabled={!canSave || phase === "saving" || !groupId}
+              className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {phase === "saving" ? "Saving…" : "Save hand"}
+            </button>
+            <button
+              onClick={() => setPhase("idle")}
+              className="rounded-lg border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
+            >
+              Retake
+            </button>
+          </div>
+          {!canSave && (
+            <p className="text-center text-xs text-neutral-600">
+              Need a 3–5 card board and at least one named player to save.
+            </p>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}

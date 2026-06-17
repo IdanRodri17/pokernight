@@ -239,6 +239,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         {session.played_on} · {session.status}
       </p>
 
+      <Link
+        href={`/app/sessions/${session.id}/log-hand`}
+        className="rounded-lg border border-neutral-700 px-4 py-2.5 text-center text-sm font-medium text-neutral-200 transition hover:bg-neutral-900"
+      >
+        📸 Log the hand
+      </Link>
+
       <div
         className={`rounded-xl border px-4 py-3 text-center ${
           !isOpen

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 
+import { HandsSection } from "./hands-section";
 import { Leaderboard } from "./leaderboard";
 import { SessionsSection } from "./sessions-section";
 
@@ -211,6 +212,8 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       <SessionsSection groupId={groupId} currency={detail.currency} />
 
       <Leaderboard groupId={groupId} currency={detail.currency} />
+
+      <HandsSection groupId={groupId} currency={detail.currency} />
     </main>
   );
 }

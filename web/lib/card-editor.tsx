@@ -1,6 +1,9 @@
 "use client";
 
-const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+// A single card the user can correct: rank + suit dropdowns -> "AS", "10C".
+// Shared by the guest winner flow and the signed-in hand logger.
+
+export const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
 const SUITS = [
   { v: "S", label: "♠" },
   { v: "H", label: "♥" },
@@ -8,7 +11,7 @@ const SUITS = [
   { v: "C", label: "♣" },
 ];
 
-function parseCard(card: string) {
+export function parseCard(card: string) {
   const c = (card ?? "").toUpperCase();
   const suit = c.slice(-1);
   const rank = c.slice(0, -1);
@@ -18,7 +21,6 @@ function parseCard(card: string) {
   };
 }
 
-/** A single card a guest can correct: rank + suit dropdowns -> "AS", "10C". */
 export function CardEditor({
   card,
   onChange,
@@ -59,6 +61,23 @@ export function CardEditor({
           </option>
         ))}
       </select>
+    </span>
+  );
+}
+
+// Read-only display of a card code, e.g. "AS" -> ♠A (red for hearts/diamonds).
+export function CardChip({ card }: { card: string }) {
+  const { rank, suit } = parseCard(card);
+  const label = SUITS.find((s) => s.v === suit)?.label ?? "♠";
+  const isRed = suit === "H" || suit === "D";
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm font-semibold ${
+        isRed ? "text-red-400" : "text-neutral-100"
+      }`}
+    >
+      {rank}
+      {label}
     </span>
   );
 }
