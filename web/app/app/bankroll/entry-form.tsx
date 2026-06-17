@@ -161,6 +161,14 @@ export function EntryForm({ entryId }: { entryId?: string }) {
     router.push("/app/bankroll");
   }
 
+  async function remove() {
+    setBusy(true);
+    const res = await apiFetch(`/me/entries/${entryId}`, token, { method: "DELETE" });
+    setBusy(false);
+    if (res.ok) router.push("/app/bankroll");
+    else setError("Couldn't delete the entry.");
+  }
+
   if (loadFailed) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
@@ -338,6 +346,17 @@ export function EntryForm({ entryId }: { entryId?: string }) {
             Cancel
           </Link>
         </div>
+
+        {editing && (
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            className="self-center text-sm text-red-400/80 transition hover:text-red-400 disabled:opacity-50"
+          >
+            Delete this entry
+          </button>
+        )}
       </form>
     </main>
   );

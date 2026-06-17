@@ -6,16 +6,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
-import { formatMinor } from "@/lib/money";
+import { formatMinor, netClass, netLabel } from "@/lib/money";
+import { type Range, RangeToggle } from "@/lib/range-toggle";
 
-import {
-  type LeaderboardEntry,
-  type Range,
-  RangeToggle,
-  netClass,
-  netLabel,
-  streakText,
-} from "../../leaderboard";
+import { type LeaderboardEntry, streakText } from "../../leaderboard";
 
 type Member = {
   user_id: string;

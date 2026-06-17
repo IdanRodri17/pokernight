@@ -1,5 +1,5 @@
-import { BankrollEntries } from "./bankroll-entries";
+import { BankrollDashboard } from "./bankroll-dashboard";
 
 export default function BankrollPage() {
-  return <BankrollEntries />;
+  return <BankrollDashboard />;
 }

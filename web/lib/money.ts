@@ -22,6 +22,16 @@ export function toMinor(input: string): number | null {
   return Math.round(n * 100);
 }
 
+/** Tailwind text colour for a signed money value: green up, red down, neutral flat. */
+export function netClass(n: number): string {
+  return n > 0 ? "text-emerald-300" : n < 0 ? "text-red-300" : "text-neutral-400";
+}
+
+/** Format a signed net with a leading "+" for wins (formatMinor already adds "-"). */
+export function netLabel(n: number, currency: string): string {
+  return `${n > 0 ? "+" : ""}${formatMinor(n, currency)}`;
+}
+
 /** Parse a signed major-unit input (e.g. "-50", "+100", "12.50") into integer
  *  minor units — for a net result, which can be a loss. Rejects malformed input
  *  (e.g. "-+50", "50abc") rather than coercing it. */

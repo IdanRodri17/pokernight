@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
-import { formatMinor } from "@/lib/money";
+import { netClass, netLabel } from "@/lib/money";
+import { type Range, RangeToggle } from "@/lib/range-toggle";
 
 export type LeaderboardEntry = {
   user_id: string;
@@ -30,14 +31,6 @@ type Board = {
   entries: LeaderboardEntry[];
 };
 
-export type Range = "all" | "year" | "month";
-
-export const RANGES: { key: Range; label: string }[] = [
-  { key: "all", label: "All-time" },
-  { key: "year", label: "This year" },
-  { key: "month", label: "This month" },
-];
-
 type SortKey = "net_profit" | "win_rate" | "sessions_played" | "current_streak";
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "net_profit", label: "Net" },
@@ -45,14 +38,6 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "sessions_played", label: "Games" },
   { key: "current_streak", label: "Streak" },
 ];
-
-export function netClass(n: number): string {
-  return n > 0 ? "text-emerald-300" : n < 0 ? "text-red-300" : "text-neutral-400";
-}
-
-export function netLabel(n: number, currency: string): string {
-  return `${n > 0 ? "+" : ""}${formatMinor(n, currency)}`;
-}
 
 export function streakBadge(streak: number) {
   if (streak >= 3)
@@ -74,32 +59,6 @@ export function streakText(streak: number): string {
   if (streak > 0) return `${streak}W streak`;
   if (streak < 0) return `${-streak}L streak`;
   return "—";
-}
-
-export function RangeToggle({
-  range,
-  onChange,
-}: {
-  range: Range;
-  onChange: (r: Range) => void;
-}) {
-  return (
-    <div className="flex gap-1">
-      {RANGES.map((r) => (
-        <button
-          key={r.key}
-          onClick={() => onChange(r.key)}
-          className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
-            range === r.key
-              ? "bg-emerald-500/15 text-emerald-300"
-              : "text-neutral-500 hover:text-neutral-300"
-          }`}
-        >
-          {r.label}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 export function Leaderboard({
