@@ -9,6 +9,8 @@ import { apiFetch } from "@/lib/api";
 import { netClass, netLabel } from "@/lib/money";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
 
+import { BankrollGraph } from "./bankroll-graph";
+
 // Personal results aren't tied to a group, so there's no per-entry currency yet.
 const CUR = "ILS";
 
@@ -115,6 +117,9 @@ export function BankrollDashboard() {
             </p>
           ) : (
             <>
+              {/* Cumulative profit graph (the bankroll curve) */}
+              <BankrollGraph series={b.series} currency={CUR} />
+
               {/* Stat tiles */}
               <div className="grid grid-cols-2 gap-2">
                 <Tile label="Games" value={`${b.sessions_count}`} />
