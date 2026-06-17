@@ -1,0 +1,57 @@
+"""Hand logger models (Phase 3, Step 12).
+
+A logged poker hand (board + each player's hole cards) saved from a showdown
+photo. Cards are PokerVision codes like "AS"/"TD". `board`, `tags`, `hole_cards`
+and `equity_by_street` use the portable JSON type (a Postgres json column; on the
+SQLite test DB it round-trips as JSON-encoded text) rather than Postgres ARRAY /
+JSONB, so the in-memory test harness works unchanged.
+"""
+import uuid
+
+from sqlalchemy import JSON, BigInteger, Boolean, ForeignKey, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.types import GUID
+
+# The known hand tags the UI offers; stored free-form so new ones don't need a migration.
+TAG_BAD_BEAT = "bad_beat"
+TAG_HERO_CALL = "hero_call"
+TAG_BLUFF = "bluff"
+
+
+class Hand(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "hands"
+
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("groups.id"), nullable=False, index=True
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("sessions.id"), nullable=True, index=True
+    )
+    logged_by: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id"), nullable=False
+    )
+    board: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 3-5 cards
+    pot: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # minor units
+    tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class HandPlayer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "hand_players"
+
+    hand_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("hands.id"), nullable=False, index=True
+    )
+    # nullable: a player may be a non-member identified only by name.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("users.id"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    hole_cards: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 2 cards
+    won: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # {flop: x, turn: y} — populated by the bad-beat meter (Step 15).
+    equity_by_street: Mapped[dict | None] = mapped_column(JSON, nullable=True)

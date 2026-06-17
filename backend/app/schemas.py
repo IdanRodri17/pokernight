@@ -342,3 +342,64 @@ class HandDetectResult(BaseModel):
     board: list[str] = []  # community cards
     players: list[HandDetectPlayer] = []
     quality: HandPhotoQuality
+
+
+# --- Hand logger persistence (Phase 3, Step 12) ---
+
+
+class HandPlayerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    hole_cards: list[str] = []  # 2 cards (or empty if unknown)
+    won: bool = False
+    user_id: uuid.UUID | None = None  # optionally map to a group member
+
+
+class HandCreate(BaseModel):
+    board: list[str] = []  # 3-5 community cards
+    players: list[HandPlayerIn] = []
+    tags: list[str] = []  # e.g. bad_beat / hero_call / bluff
+    pot: int | None = Field(default=None, ge=0)  # minor units
+    notes: str | None = Field(default=None, max_length=2000)
+    session_id: uuid.UUID | None = None
+    photo_url: str | None = None
+
+    @model_validator(mode="after")
+    def _validate(self) -> "HandCreate":
+        if not 3 <= len(self.board) <= 5:
+            raise ValueError("A board has 3 to 5 cards")
+        if not self.players:
+            raise ValueError("Log at least one player")
+        return self
+
+
+class HandPlayerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    user_id: uuid.UUID | None = None
+    name: str
+    hole_cards: list[str] = []
+    won: bool
+    equity_by_street: dict | None = None
+
+
+class HandOut(BaseModel):
+    id: uuid.UUID
+    group_id: uuid.UUID
+    session_id: uuid.UUID | None = None
+    logged_by: uuid.UUID
+    board: list[str] = []
+    pot: int | None = None
+    tags: list[str] = []
+    notes: str | None = None
+    photo_url: str | None = None
+    created_at: datetime
+    players: list[HandPlayerOut] = []
+
+
+class HandSummary(BaseModel):
+    id: uuid.UUID
+    board: list[str] = []
+    pot: int | None = None
+    tags: list[str] = []
+    player_count: int
+    created_at: datetime

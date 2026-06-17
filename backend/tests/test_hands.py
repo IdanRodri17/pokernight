@@ -147,3 +147,95 @@ def test_detect_service_down_is_502(client, monkeypatch):
     tok = _signup(client, "hd7@x.com")
     r = client.post("/hands/detect", files=_img(), headers=_auth(tok))
     assert r.status_code == 502
+
+
+# --- persistence (Step 12) ---
+
+
+HAND = {
+    "board": ["2H", "7S", "AH", "KD", "5C"],
+    "players": [
+        {"name": "Player 1", "hole_cards": ["AS", "KS"], "won": True},
+        {"name": "Player 2", "hole_cards": ["9D", "9C"], "won": False},
+    ],
+    "tags": ["bad_beat"],
+    "pot": 12000,
+    "notes": "brutal river",
+}
+
+
+def _group(client, tok, name="G"):
+    return client.post("/groups", json={"name": name}, headers=_auth(tok)).json()["id"]
+
+
+def test_create_and_get_hand(client):
+    tok = _signup(client, "hl1@x.com", "Host")
+    gid = _group(client, tok)
+    r = client.post(f"/groups/{gid}/hands", json=HAND, headers=_auth(tok))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["board"] == HAND["board"]
+    assert body["pot"] == 12000
+    assert body["tags"] == ["bad_beat"]
+    assert body["notes"] == "brutal river"
+    assert len(body["players"]) == 2
+    assert body["players"][0]["won"] is True
+    assert body["players"][0]["hole_cards"] == ["AS", "KS"]
+
+    hid = body["id"]
+    got = client.get(f"/hands/{hid}", headers=_auth(tok)).json()
+    assert got["id"] == hid
+    assert len(got["players"]) == 2
+
+
+def test_list_hands_newest_first_with_counts(client):
+    tok = _signup(client, "hl2@x.com", "Host")
+    gid = _group(client, tok)
+    client.post(f"/groups/{gid}/hands", json=HAND, headers=_auth(tok))
+    client.post(f"/groups/{gid}/hands", json={**HAND, "notes": "second"}, headers=_auth(tok))
+    rows = client.get(f"/groups/{gid}/hands", headers=_auth(tok)).json()
+    assert len(rows) == 2
+    assert rows[0]["player_count"] == 2
+    assert "bad_beat" in rows[0]["tags"]
+
+
+def test_create_hand_linked_to_session(client):
+    tok = _signup(client, "hl3@x.com", "Host")
+    gid = _group(client, tok)
+    sid = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(tok)).json()["id"]
+    r = client.post(f"/groups/{gid}/hands", json={**HAND, "session_id": sid}, headers=_auth(tok))
+    assert r.status_code == 201, r.text
+    assert r.json()["session_id"] == sid
+
+
+def test_create_hand_rejects_session_from_another_group(client):
+    tok = _signup(client, "hl4@x.com", "Host")
+    g1 = _group(client, tok, "G1")
+    g2 = _group(client, tok, "G2")
+    sid2 = client.post(f"/groups/{g2}/sessions", json={}, headers=_auth(tok)).json()["id"]
+    r = client.post(f"/groups/{g1}/hands", json={**HAND, "session_id": sid2}, headers=_auth(tok))
+    assert r.status_code == 404
+
+
+def test_create_hand_validates_board_size(client):
+    tok = _signup(client, "hl5@x.com", "Host")
+    gid = _group(client, tok)
+    r = client.post(f"/groups/{gid}/hands", json={**HAND, "board": ["AH", "KD"]}, headers=_auth(tok))
+    assert r.status_code == 422
+
+
+def test_create_hand_requires_a_player(client):
+    tok = _signup(client, "hl6@x.com", "Host")
+    gid = _group(client, tok)
+    r = client.post(f"/groups/{gid}/hands", json={**HAND, "players": []}, headers=_auth(tok))
+    assert r.status_code == 422
+
+
+def test_hands_require_membership(client):
+    owner = _signup(client, "hl7a@x.com", "Owner")
+    gid = _group(client, owner)
+    hid = client.post(f"/groups/{gid}/hands", json=HAND, headers=_auth(owner)).json()["id"]
+    outsider = _signup(client, "hl7b@x.com", "Out")
+    assert client.post(f"/groups/{gid}/hands", json=HAND, headers=_auth(outsider)).status_code == 404
+    assert client.get(f"/groups/{gid}/hands", headers=_auth(outsider)).status_code == 404
+    assert client.get(f"/hands/{hid}", headers=_auth(outsider)).status_code == 404
