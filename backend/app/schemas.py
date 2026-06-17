@@ -385,6 +385,7 @@ class HandPlayerOut(BaseModel):
 class HandOut(BaseModel):
     id: uuid.UUID
     group_id: uuid.UUID
+    currency: str  # the group's currency, for formatting the pot
     session_id: uuid.UUID | None = None
     logged_by: uuid.UUID
     board: list[str] = []

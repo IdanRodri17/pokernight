@@ -178,7 +178,9 @@ def test_create_and_get_hand(client):
     assert body["pot"] == 12000
     assert body["tags"] == ["bad_beat"]
     assert body["notes"] == "brutal river"
+    assert body["currency"] == "ILS"
     assert len(body["players"]) == 2
+    assert [p["name"] for p in body["players"]] == ["Player 1", "Player 2"]  # input order
     assert body["players"][0]["won"] is True
     assert body["players"][0]["hole_cards"] == ["AS", "KS"]
 
@@ -229,6 +231,33 @@ def test_create_hand_requires_a_player(client):
     gid = _group(client, tok)
     r = client.post(f"/groups/{gid}/hands", json={**HAND, "players": []}, headers=_auth(tok))
     assert r.status_code == 422
+
+
+def test_create_hand_accepts_a_member_user_id(client):
+    host = _signup(client, "hl8@x.com", "Host")
+    gid = _group(client, host)
+    host_id = client.get(f"/groups/{gid}", headers=_auth(host)).json()["members"][0]["user_id"]
+    payload = {
+        **HAND,
+        "players": [{"name": "Host", "hole_cards": ["AS", "KS"], "won": True, "user_id": host_id}],
+    }
+    r = client.post(f"/groups/{gid}/hands", json=payload, headers=_auth(host))
+    assert r.status_code == 201, r.text
+    assert r.json()["players"][0]["user_id"] == host_id
+
+
+def test_create_hand_rejects_player_mapped_to_non_member(client):
+    host = _signup(client, "hl9a@x.com", "Host")
+    g1 = _group(client, host, "G1")
+    other = _signup(client, "hl9b@x.com", "Other")
+    g2 = _group(client, other, "G2")
+    other_id = client.get(f"/groups/{g2}", headers=_auth(other)).json()["members"][0]["user_id"]
+    payload = {
+        **HAND,
+        "players": [{"name": "X", "hole_cards": ["AS", "KS"], "won": True, "user_id": other_id}],
+    }
+    r = client.post(f"/groups/{g1}/hands", json=payload, headers=_auth(host))
+    assert r.status_code == 404
 
 
 def test_hands_require_membership(client):

@@ -8,7 +8,7 @@ JSONB, so the in-memory test harness works unchanged.
 """
 import uuid
 
-from sqlalchemy import JSON, BigInteger, Boolean, ForeignKey, Text
+from sqlalchemy import JSON, BigInteger, Boolean, ForeignKey, Integer, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -52,6 +52,11 @@ class HandPlayer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     hole_cards: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 2 cards
-    won: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    won: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false"), default=False
+    )
+    # Insertion order within the hand, so players render as the user entered them
+    # (sibling rows share a created_at, so that can't order them deterministically).
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # {flop: x, turn: y} — populated by the bad-beat meter (Step 15).
     equity_by_street: Mapped[dict | None] = mapped_column(JSON, nullable=True)

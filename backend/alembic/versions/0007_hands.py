@@ -54,6 +54,7 @@ def upgrade() -> None:
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("hole_cards", sa.JSON(), nullable=False),
         sa.Column("won", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column("position", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("equity_by_street", sa.JSON(), nullable=True),
         _ts("created_at"),
         _ts("updated_at"),

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.group import STATUS_ACTIVE, GroupMember
+from app.models.group import STATUS_ACTIVE, Group, GroupMember
 from app.models.hand import Hand, HandPlayer
 from app.models.session import GameSession
 from app.models.user import User
@@ -85,11 +85,13 @@ def detect_hand(
 
 def _hand_out(db: Session, hand: Hand) -> HandOut:
     players = db.scalars(
-        select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.created_at)
+        select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.position)
     ).all()
+    currency = db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
     return HandOut(
         id=hand.id,
         group_id=hand.group_id,
+        currency=currency,
         session_id=hand.session_id,
         logged_by=hand.logged_by,
         board=hand.board,
@@ -119,6 +121,12 @@ def create_hand(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Session not found in this group"
             )
+    # A player mapped to a user must be a member of this group.
+    for p in body.players:
+        if p.user_id is not None and _member(db, group_id, p.user_id) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="That player isn't in this group"
+            )
     hand = Hand(
         group_id=group_id,
         session_id=body.session_id,
@@ -131,7 +139,7 @@ def create_hand(
     )
     db.add(hand)
     db.flush()
-    for p in body.players:
+    for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
                 hand_id=hand.id,
@@ -139,6 +147,7 @@ def create_hand(
                 name=p.name,
                 hole_cards=p.hole_cards,
                 won=p.won,
+                position=i,
             )
         )
     db.commit()
