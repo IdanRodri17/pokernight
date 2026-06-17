@@ -321,3 +321,24 @@ class BankrollOut(BaseModel):
     by_location: list[BankrollLocation] = []
     series: list[BankrollPoint] = []
     timeline: list[BankrollTimelineItem] = []
+
+
+# --- Hand detection (Phase 3, Step 11). Cards are PokerVision codes like "AS". ---
+
+
+class HandDetectPlayer(BaseModel):
+    name: str | None = None
+    hole_cards: list[str] = []
+    hand_description: str | None = None
+
+
+class HandPhotoQuality(BaseModel):
+    ok: bool = True  # false -> the client should prompt a retake before saving
+    reasons: list[str] = []  # e.g. "too few cards", "boxes too small (photo too far)"
+    cards_detected: int = 0
+
+
+class HandDetectResult(BaseModel):
+    board: list[str] = []  # community cards
+    players: list[HandDetectPlayer] = []
+    quality: HandPhotoQuality

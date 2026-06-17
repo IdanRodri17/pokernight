@@ -5,22 +5,10 @@ no account, then is nudged to sign up.
 """
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
-from app.config import settings
 from app.schemas import GuestEvaluateRequest, GuestPlayer, GuestWinnerResult
-from app.services import pokervision
+from app.services import detection, pokervision
 
 router = APIRouter(prefix="/public", tags=["public"])
-
-# Best-effort content-type allowlist; octet-stream is allowed because mobile/HEIC
-# uploads often arrive that way. The size cap below is the real DoS guard.
-ALLOWED_CONTENT_TYPES = {
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/heic",
-    "image/heif",
-    "application/octet-stream",
-}
 
 
 def _to_result(data: dict) -> GuestWinnerResult:
@@ -48,29 +36,7 @@ def _to_result(data: dict) -> GuestWinnerResult:
 
 @router.post("/winner", response_model=GuestWinnerResult)
 def guest_winner(file: UploadFile = File(...)) -> GuestWinnerResult:
-    if file.content_type and file.content_type not in ALLOWED_CONTENT_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Please upload an image (JPEG, PNG, WebP, or HEIC).",
-        )
-    # Read at most max_upload_bytes + 1 so an oversized body never fully buffers.
-    content = file.file.read(settings.max_upload_bytes + 1)
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Empty upload"
-        )
-    if len(content) > settings.max_upload_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Image is too large (max 10 MB).",
-        )
-    try:
-        data = pokervision.detect_from_image(file.filename, content, file.content_type)
-    except pokervision.PokerVisionError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
-        )
-    return _to_result(data)
+    return _to_result(detection.detect_upload(file))
 
 
 @router.post("/evaluate-winner", response_model=GuestWinnerResult)
