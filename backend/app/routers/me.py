@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
+from app.models.group import Group
 from app.models.personal_entry import PersonalEntry
 from app.models.session import STATUS_CLOSED, BuyIn, GameSession, SessionPlayer
 from app.models.user import User
@@ -174,6 +175,16 @@ def _group_results(
     ).all():
         buy_total[b.session_id] += b.amount
 
+    # An untitled session falls back to its group's name (e.g. "Idan's group")
+    # rather than a generic label.
+    group_names: dict[uuid.UUID, str] = {}
+    group_ids = {s.group_id for s in sessions.values()}
+    if group_ids:
+        group_names = {
+            g.id: g.name
+            for g in db.scalars(select(Group).where(Group.id.in_(group_ids))).all()
+        }
+
     results: list[BankrollResult] = []
     for sp in players:
         session = sessions.get(sp.session_id)
@@ -184,7 +195,12 @@ def _group_results(
         results.append(
             BankrollResult(
                 played_on=session.played_on,
-                location=session.title or session.location or "Group game",
+                location=(
+                    session.title
+                    or session.location
+                    or group_names.get(session.group_id)
+                    or "Group game"
+                ),
                 net=sp.cash_out - buy_total.get(sp.session_id, 0),
                 source=SOURCE_GROUP,
                 ref_id=session.id,

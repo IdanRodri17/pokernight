@@ -293,6 +293,23 @@ def test_bankroll_group_net_subtracts_summed_buyins(client):
     assert b["total_net"] == 3000  # 13000 cash_out - 10000 summed buy-ins
 
 
+def test_bankroll_untitled_group_session_uses_group_name(client):
+    # an untitled group session shows the group's name, not a generic label
+    host = _signup(client, "br11@x.com", "Host")
+    g = client.post("/groups", json={"name": "Idan's group"}, headers=_auth(host)).json()
+    gid = g["id"]
+    guest_id = client.post(
+        f"/groups/{gid}/members/guest", json={"display_name": "G2"}, headers=_auth(host)
+    ).json()["user_id"]
+    _run_closed_session(client, host, guest_id, gid, host_net=1000)  # no title
+
+    b = client.get("/me/bankroll", headers=_auth(host)).json()
+    locations = [loc["location"] for loc in b["by_location"]]
+    assert "Idan's group" in locations
+    assert "Group game" not in locations
+    assert b["timeline"][0]["location"] == "Idan's group"
+
+
 def test_bankroll_hours_from_manual_duration(client):
     host = _signup(client, "br5@x.com")
     client.post(
