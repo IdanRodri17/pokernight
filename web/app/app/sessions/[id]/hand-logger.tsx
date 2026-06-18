@@ -18,13 +18,30 @@ const TAGS = [
   { key: "bluff", label: "Bluff" },
 ];
 
-type DetectPlayer = { name: string | null; hole_cards: string[] };
+type DetectPlayer = {
+  name: string | null;
+  hole_cards: string[];
+  won: boolean;
+  hand_description: string | null;
+};
 type DetectResult = {
   board: string[];
   players: DetectPlayer[];
+  winning_hand: string | null;
+  tie: boolean;
   quality: { ok: boolean; reasons: string[]; cards_detected: number };
 };
-type Player = { name: string; hole_cards: string[]; won: boolean };
+type EvalResult = {
+  winning_hand: string | null;
+  tie: boolean;
+  players: { name: string | null; hand_description: string | null; won: boolean }[];
+};
+type Player = {
+  name: string;
+  hole_cards: string[];
+  won: boolean;
+  hand_description: string | null;
+};
 type Phase = "idle" | "loading" | "confirm" | "saving";
 
 function replaceAt(arr: string[], i: number, value: string): string[] {
@@ -47,6 +64,9 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
   const [pot, setPot] = useState("");
   const [notes, setNotes] = useState("");
   const [quality, setQuality] = useState<DetectResult["quality"] | null>(null);
+  const [winningHand, setWinningHand] = useState<string | null>(null);
+  const [tie, setTie] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
 
   const loadSession = useCallback(async () => {
     if (!token) return;
@@ -87,9 +107,12 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
         (r.players ?? []).map((p, i) => ({
           name: p.name || `Player ${i + 1}`,
           hole_cards: p.hole_cards ?? [],
-          won: false,
+          won: Boolean(p.won),
+          hand_description: p.hand_description ?? null,
         })),
       );
+      setWinningHand(r.winning_hand ?? null);
+      setTie(Boolean(r.tie));
       setQuality(r.quality ?? null);
       setPhase("confirm");
     } catch (err) {
@@ -109,6 +132,57 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
   function setPlayer(i: number, patch: Partial<Player>) {
     setPlayers((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
   }
+
+  // A manual winner change overrides the auto-detected result, so recompute the
+  // summary (a 2+ winner is a split; the winning hand is the lone winner's hand).
+  function toggleWon(i: number, won: boolean) {
+    const next = players.map((p, idx) => (idx === i ? { ...p, won } : p));
+    setPlayers(next);
+    const winners = next.filter((p) => p.won);
+    setTie(winners.length > 1);
+    setWinningHand(winners.length === 1 ? winners[0].hand_description ?? null : null);
+  }
+
+  // Auto winner is heads-up only (the PokerVision evaluator is 2-handed).
+  const canEvaluate =
+    players.length === 2 &&
+    players.every((p) => p.hole_cards.length === 2) &&
+    board.length >= 3 &&
+    board.length <= 5;
+
+  async function reEvaluate() {
+    if (!token || !canEvaluate) return;
+    setEvaluating(true);
+    setError("");
+    const res = await apiFetch("/hands/evaluate", token, {
+      method: "POST",
+      body: JSON.stringify({
+        player1_cards: players[0].hole_cards,
+        community_cards: board,
+        player2_cards: players[1].hole_cards,
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    setEvaluating(false);
+    if (!res.ok) {
+      setError(apiError(body, "Couldn't determine the winner"));
+      return;
+    }
+    const r = body as EvalResult;
+    setWinningHand(r.winning_hand ?? null);
+    setTie(Boolean(r.tie));
+    setPlayers((prev) =>
+      prev.map((p, i) => ({
+        ...p,
+        won: Boolean(r.players[i]?.won),
+        hand_description: r.players[i]?.hand_description ?? p.hand_description,
+      })),
+    );
+  }
+
+  const winnerName = tie
+    ? "Split pot"
+    : players.find((p) => p.won)?.name ?? null;
 
   const canSave =
     board.length >= 3 &&
@@ -136,10 +210,12 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
           name: p.name.trim(),
           hole_cards: p.hole_cards,
           won: p.won,
+          hand_description: p.hand_description,
         })),
         tags,
         pot: potMinor,
         notes: notes.trim() || null,
+        winning_hand: winningHand,
         session_id: sessionId,
       }),
     });
@@ -221,6 +297,32 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
             </div>
           )}
 
+          {/* Winner (auto-determined; re-check after corrections) */}
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center">
+            {winnerName ? (
+              <p className="font-semibold text-amber-200">
+                🏆 {winnerName}
+                {tie ? "" : " wins"}
+                {winningHand ? (
+                  <span className="font-normal text-amber-300/80"> · {winningHand}</span>
+                ) : null}
+              </p>
+            ) : (
+              <p className="text-sm text-neutral-400">
+                Mark the winner below{canEvaluate ? ", or auto-detect it" : ""}.
+              </p>
+            )}
+            {canEvaluate && (
+              <button
+                onClick={reEvaluate}
+                disabled={evaluating}
+                className="mt-2 rounded-md border border-amber-500/40 px-3 py-1 text-xs font-medium text-amber-200 transition hover:bg-amber-500/10 disabled:opacity-50"
+              >
+                {evaluating ? "Checking…" : "Re-check winner"}
+              </button>
+            )}
+          </div>
+
           {/* Board */}
           <section className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
             <div className="mb-2 flex items-center justify-between">
@@ -258,7 +360,12 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
                 onClick={() =>
                   setPlayers((p) => [
                     ...p,
-                    { name: `Player ${p.length + 1}`, hole_cards: ["AS", "KS"], won: false },
+                    {
+                      name: `Player ${p.length + 1}`,
+                      hole_cards: ["AS", "KS"],
+                      won: false,
+                      hand_description: null,
+                    },
                   ])
                 }
                 className="text-xs text-emerald-400"
@@ -284,7 +391,7 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
                     <input
                       type="checkbox"
                       checked={p.won}
-                      onChange={(e) => setPlayer(pi, { won: e.target.checked })}
+                      onChange={(e) => toggleWon(pi, e.target.checked)}
                     />
                     Won
                   </label>

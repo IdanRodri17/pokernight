@@ -20,6 +20,7 @@ type HandSummary = {
   board: string[];
   pot: number | null;
   tags: string[];
+  winning_hand: string | null;
   player_count: number;
   created_at: string;
 };
@@ -78,8 +79,9 @@ export function HandsSection({ groupId, currency }: { groupId: string; currency:
                     {h.created_at.slice(0, 10)}
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center gap-2 text-xs text-neutral-500">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
                   <span>{h.player_count} players</span>
+                  {h.winning_hand && <span className="text-amber-300/80">· 🏆 {h.winning_hand}</span>}
                   {h.pot !== null && <span>· pot {formatMinor(h.pot, currency)}</span>}
                   {h.tags.map((t) => (
                     <span

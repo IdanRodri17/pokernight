@@ -81,3 +81,21 @@ export function CardChip({ card }: { card: string }) {
     </span>
   );
 }
+
+// A realistic white playing card: corner ranks + a big centre suit.
+export function PlayingCard({ card }: { card: string }) {
+  const { rank, suit } = parseCard(card);
+  const label = SUITS.find((s) => s.v === suit)?.label ?? "♠";
+  const color = suit === "H" || suit === "D" ? "text-red-600" : "text-neutral-900";
+  return (
+    <span
+      className={`relative inline-flex h-16 w-12 flex-col items-center justify-center rounded-lg border border-neutral-300 bg-white shadow-md ${color}`}
+    >
+      <span className="absolute left-1 top-0.5 text-xs font-bold leading-none">{rank}</span>
+      <span className="text-2xl leading-none">{label}</span>
+      <span className="absolute bottom-0.5 right-1 rotate-180 text-xs font-bold leading-none">
+        {rank}
+      </span>
+    </span>
+  );
+}

@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
-import { CardChip } from "@/lib/card-editor";
+import { PlayingCard } from "@/lib/card-editor";
 import { formatMinor } from "@/lib/money";
 
 const TAG_LABELS: Record<string, string> = {
@@ -14,16 +14,21 @@ const TAG_LABELS: Record<string, string> = {
   bluff: "Bluff",
 };
 
-type HandPlayer = { name: string; hole_cards: string[]; won: boolean };
+type HandPlayer = {
+  name: string;
+  hole_cards: string[];
+  won: boolean;
+  hand_description: string | null;
+};
 type Hand = {
   id: string;
   group_id: string;
   currency: string;
-  session_id: string | null;
   board: string[];
   pot: number | null;
   tags: string[];
   notes: string | null;
+  winning_hand: string | null;
   created_at: string;
   players: HandPlayer[];
 };
@@ -64,8 +69,12 @@ export function HandView({ handId }: { handId: string }) {
     );
   }
 
+  const winners = hand.players.filter((p) => p.won);
+  const winnerLabel =
+    winners.length > 1 ? "Split pot" : winners.length === 1 ? winners[0].name : null;
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-6 py-10">
       <Link
         href={`/app/groups/${hand.group_id}`}
         className="text-sm text-neutral-500 hover:text-neutral-300"
@@ -77,6 +86,17 @@ export function HandView({ handId }: { handId: string }) {
         <h1 className="text-2xl font-bold tracking-tight">🃏 Hand</h1>
         <span className="text-xs text-neutral-500">{hand.created_at.slice(0, 10)}</span>
       </div>
+
+      {/* Winner banner */}
+      {winnerLabel && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-5 text-center">
+          <div className="text-3xl">🏆</div>
+          <p className="mt-1 text-lg font-bold text-amber-200">{winnerLabel} wins</p>
+          {hand.winning_hand && (
+            <p className="text-sm text-amber-300/80">{hand.winning_hand}</p>
+          )}
+        </div>
+      )}
 
       {hand.tags.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -91,40 +111,22 @@ export function HandView({ handId }: { handId: string }) {
         </div>
       )}
 
-      <section className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
-        <h2 className="mb-2 text-sm font-semibold text-neutral-400">Board</h2>
-        <div className="flex flex-wrap gap-2">
-          {hand.board.map((c, i) => (
-            <CardChip key={i} card={c} />
-          ))}
-        </div>
-        {hand.pot !== null && (
-          <p className="mt-3 text-sm text-neutral-400">
-            Pot{" "}
-            <span className="font-semibold text-neutral-200">
-              {formatMinor(hand.pot, hand.currency)}
-            </span>
-          </p>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-neutral-400">Players</h2>
+      {/* Felt table: players + community */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-emerald-900/40 bg-emerald-950/30 p-4">
         {hand.players.map((p, i) => (
           <div
             key={i}
-            className={`rounded-xl border p-4 ${
+            className={`rounded-xl border p-3 ${
               p.won
-                ? "border-emerald-700/50 bg-emerald-500/5"
-                : "border-neutral-800 bg-neutral-900/40"
+                ? "border-amber-500/50 bg-amber-500/10"
+                : "border-neutral-800 bg-neutral-900/50"
             }`}
           >
             <div className="mb-2 flex items-center gap-2">
-              <span className="font-medium">{p.name}</span>
-              {p.won && (
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
-                  Won
-                </span>
+              <span className="font-semibold">{p.name}</span>
+              {p.won && <span aria-label="winner">👑</span>}
+              {p.hand_description && (
+                <span className="ml-auto text-xs text-neutral-400">{p.hand_description}</span>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -132,12 +134,31 @@ export function HandView({ handId }: { handId: string }) {
                 <span className="text-sm text-neutral-600">hole cards unknown</span>
               )}
               {p.hole_cards.map((c, ci) => (
-                <CardChip key={ci} card={c} />
+                <PlayingCard key={ci} card={c} />
               ))}
             </div>
           </div>
         ))}
-      </section>
+
+        <div>
+          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-emerald-300/70">
+            Community
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {hand.board.map((c, i) => (
+              <PlayingCard key={i} card={c} />
+            ))}
+          </div>
+          {hand.pot !== null && (
+            <p className="mt-3 text-center text-sm text-neutral-400">
+              Pot{" "}
+              <span className="font-semibold text-neutral-200">
+                {formatMinor(hand.pot, hand.currency)}
+              </span>
+            </p>
+          )}
+        </div>
+      </div>
 
       {hand.notes && (
         <section>
