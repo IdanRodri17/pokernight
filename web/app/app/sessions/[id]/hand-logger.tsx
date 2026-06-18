@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
-import { CardEditor } from "@/lib/card-editor";
+import { CardEditor, PlayingCard } from "@/lib/card-editor";
 import { toMinor } from "@/lib/money";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -67,6 +67,7 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
   const [winningHand, setWinningHand] = useState<string | null>(null);
   const [tie, setTie] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
+  const [editingCards, setEditingCards] = useState(false);
 
   const loadSession = useCallback(async () => {
     if (!token) return;
@@ -323,32 +324,51 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
             )}
           </div>
 
+          {/* Fix-cards toggle: show real playing cards by default, editors on demand */}
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-neutral-500">
+              {editingCards ? "Adjust any misread card, then tap Done." : "Detected cards"}
+            </span>
+            <button
+              onClick={() => setEditingCards((v) => !v)}
+              className="rounded-md border border-neutral-700 px-3 py-1 text-xs font-medium text-neutral-200 transition hover:bg-neutral-900"
+            >
+              {editingCards ? "✓ Done" : "✏️ Fix cards"}
+            </button>
+          </div>
+
           {/* Board */}
           <section className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-neutral-400">Board (3–5)</h2>
-              <div className="flex gap-2 text-xs">
-                <button
-                  onClick={() => setBoard((b) => (b.length < 5 ? [...b, "AS"] : b))}
-                  disabled={board.length >= 5}
-                  className="text-emerald-400 disabled:opacity-40"
-                >
-                  + card
-                </button>
-                <button
-                  onClick={() => setBoard((b) => b.slice(0, -1))}
-                  disabled={board.length === 0}
-                  className="text-neutral-400 disabled:opacity-40"
-                >
-                  − card
-                </button>
-              </div>
+              {editingCards && (
+                <div className="flex gap-2 text-xs">
+                  <button
+                    onClick={() => setBoard((b) => (b.length < 5 ? [...b, "AS"] : b))}
+                    disabled={board.length >= 5}
+                    className="text-emerald-400 disabled:opacity-40"
+                  >
+                    + card
+                  </button>
+                  <button
+                    onClick={() => setBoard((b) => b.slice(0, -1))}
+                    disabled={board.length === 0}
+                    className="text-neutral-400 disabled:opacity-40"
+                  >
+                    − card
+                  </button>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {board.length === 0 && <span className="text-sm text-neutral-600">—</span>}
-              {board.map((c, i) => (
-                <CardEditor key={i} card={c} onChange={(v) => setBoard(replaceAt(board, i, v))} />
-              ))}
+              {board.map((c, i) =>
+                editingCards ? (
+                  <CardEditor key={i} card={c} onChange={(v) => setBoard(replaceAt(board, i, v))} />
+                ) : (
+                  <PlayingCard key={i} card={c} />
+                ),
+              )}
             </div>
           </section>
 
@@ -356,28 +376,30 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-neutral-400">Players</h2>
-              <button
-                onClick={() =>
-                  setPlayers((p) => [
-                    ...p,
-                    {
-                      name: `Player ${p.length + 1}`,
-                      hole_cards: ["AS", "KS"],
-                      won: false,
-                      hand_description: null,
-                    },
-                  ])
-                }
-                className="text-xs text-emerald-400"
-              >
-                + player
-              </button>
+              {editingCards && (
+                <button
+                  onClick={() =>
+                    setPlayers((p) => [
+                      ...p,
+                      {
+                        name: `Player ${p.length + 1}`,
+                        hole_cards: ["AS", "KS"],
+                        won: false,
+                        hand_description: null,
+                      },
+                    ])
+                  }
+                  className="text-xs text-emerald-400"
+                >
+                  + player
+                </button>
+              )}
             </div>
             {players.map((p, pi) => (
               <div
                 key={pi}
                 className={`rounded-xl border p-4 ${
-                  p.won ? "border-emerald-700/50 bg-emerald-500/5" : "border-neutral-800 bg-neutral-900/40"
+                  p.won ? "border-amber-500/50 bg-amber-500/10" : "border-neutral-800 bg-neutral-900/40"
                 }`}
               >
                 <div className="flex items-center gap-2">
@@ -387,6 +409,7 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
                     maxLength={80}
                     className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
                   />
+                  {p.won && <span aria-label="winner">👑</span>}
                   <label className="flex shrink-0 items-center gap-1.5 text-xs text-neutral-300">
                     <input
                       type="checkbox"
@@ -395,41 +418,62 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
                     />
                     Won
                   </label>
-                  <button
-                    onClick={() => setPlayers((arr) => arr.filter((_, idx) => idx !== pi))}
-                    className="shrink-0 text-xs text-red-400/80 hover:text-red-400"
-                  >
-                    Remove
-                  </button>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {p.hole_cards.map((c, ci) => (
-                    <CardEditor
-                      key={ci}
-                      card={c}
-                      onChange={(v) => setPlayer(pi, { hole_cards: replaceAt(p.hole_cards, ci, v) })}
-                    />
-                  ))}
-                  <button
-                    onClick={() =>
-                      setPlayer(pi, {
-                        hole_cards: p.hole_cards.length < 2 ? [...p.hole_cards, "AS"] : p.hole_cards,
-                      })
-                    }
-                    disabled={p.hole_cards.length >= 2}
-                    className="text-xs text-emerald-400 disabled:opacity-40"
-                  >
-                    + card
-                  </button>
-                  {p.hole_cards.length > 0 && (
+                  {editingCards && (
                     <button
-                      onClick={() => setPlayer(pi, { hole_cards: p.hole_cards.slice(0, -1) })}
-                      className="text-xs text-neutral-400"
+                      onClick={() => setPlayers((arr) => arr.filter((_, idx) => idx !== pi))}
+                      className="shrink-0 text-xs text-red-400/80 hover:text-red-400"
                     >
-                      − card
+                      Remove
                     </button>
                   )}
                 </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {editingCards ? (
+                    <>
+                      {p.hole_cards.map((c, ci) => (
+                        <CardEditor
+                          key={ci}
+                          card={c}
+                          onChange={(v) =>
+                            setPlayer(pi, { hole_cards: replaceAt(p.hole_cards, ci, v) })
+                          }
+                        />
+                      ))}
+                      <button
+                        onClick={() =>
+                          setPlayer(pi, {
+                            hole_cards:
+                              p.hole_cards.length < 2 ? [...p.hole_cards, "AS"] : p.hole_cards,
+                          })
+                        }
+                        disabled={p.hole_cards.length >= 2}
+                        className="text-xs text-emerald-400 disabled:opacity-40"
+                      >
+                        + card
+                      </button>
+                      {p.hole_cards.length > 0 && (
+                        <button
+                          onClick={() => setPlayer(pi, { hole_cards: p.hole_cards.slice(0, -1) })}
+                          className="text-xs text-neutral-400"
+                        >
+                          − card
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {p.hole_cards.length === 0 && (
+                        <span className="text-sm text-neutral-600">hole cards unknown</span>
+                      )}
+                      {p.hole_cards.map((c, ci) => (
+                        <PlayingCard key={ci} card={c} />
+                      ))}
+                    </>
+                  )}
+                </div>
+                {p.hand_description && (
+                  <p className="mt-2 text-xs text-neutral-500">{p.hand_description}</p>
+                )}
               </div>
             ))}
           </section>
