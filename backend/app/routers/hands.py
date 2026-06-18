@@ -26,12 +26,15 @@ from app.schemas import (
     HandCreate,
     HandDetectPlayer,
     HandDetectResult,
+    HandEvaluatePlayer,
+    HandEvaluateRequest,
+    HandEvaluateResult,
     HandOut,
     HandPhotoQuality,
     HandPlayerOut,
     HandSummary,
 )
-from app.services import detection
+from app.services import detection, pokervision
 
 router = APIRouter(tags=["hands"])
 
@@ -49,14 +52,33 @@ def _member(db: Session, group_id: uuid.UUID, user_id: uuid.UUID) -> GroupMember
 # --- detection (Step 11) ---
 
 
+def _won_flags(analysis: dict):
+    """Per-player 'won' from the detector's/evaluator's called winner."""
+    winner = analysis.get("winner") or {}
+    winner_name = winner.get("name")
+    tie = bool(analysis.get("tie", False))
+    winning_hand = winner.get("winning_hand")
+    players = analysis.get("players") or []
+    if tie and not winning_hand and players:
+        # On a tie there may be no single winner; tied players share the rank.
+        winning_hand = players[0].get("hand_description")
+
+    def won(p: dict) -> bool:
+        return tie or (winner_name is not None and p.get("name") == winner_name)
+
+    return won, winning_hand, tie
+
+
 def _to_detect_result(data: dict) -> HandDetectResult:
     """Map a raw PokerVision response into the detect result shape."""
     analysis = data.get("game_analysis") or {}
+    won, winning_hand, tie = _won_flags(analysis)
     players = [
         HandDetectPlayer(
             name=p.get("name"),
             hole_cards=p.get("hole_cards", []),
             hand_description=p.get("hand_description"),
+            won=won(p),
         )
         for p in analysis.get("players", [])
     ]
@@ -64,6 +86,8 @@ def _to_detect_result(data: dict) -> HandDetectResult:
     return HandDetectResult(
         board=analysis.get("community_cards", []),
         players=players,
+        winning_hand=winning_hand,
+        tie=tie,
         quality=HandPhotoQuality(
             ok=bool(quality.get("ok", True)),
             reasons=quality.get("reasons") or [],
@@ -78,6 +102,34 @@ def detect_hand(
     user: User = Depends(get_current_user),
 ) -> HandDetectResult:
     return _to_detect_result(detection.detect_upload(file))
+
+
+@router.post("/hands/evaluate", response_model=HandEvaluateResult)
+def evaluate_hand(
+    body: HandEvaluateRequest,
+    user: User = Depends(get_current_user),
+) -> HandEvaluateResult:
+    """Re-evaluate the winner after the user corrects the cards (heads-up)."""
+    try:
+        data = pokervision.evaluate(
+            body.player1_cards, body.community_cards, body.player2_cards
+        )
+    except pokervision.PokerVisionError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+    analysis = data.get("game_analysis") or {}
+    won, winning_hand, tie = _won_flags(analysis)
+    return HandEvaluateResult(
+        winning_hand=winning_hand,
+        tie=tie,
+        players=[
+            HandEvaluatePlayer(
+                name=p.get("name"),
+                hand_description=p.get("hand_description"),
+                won=won(p),
+            )
+            for p in analysis.get("players", [])
+        ],
+    )
 
 
 # --- persistence (Step 12) ---
@@ -98,6 +150,7 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         pot=hand.pot,
         tags=hand.tags,
         notes=hand.notes,
+        winning_hand=hand.winning_hand,
         photo_url=hand.photo_url,
         created_at=hand.created_at,
         players=[HandPlayerOut.model_validate(p) for p in players],
@@ -135,6 +188,7 @@ def create_hand(
         pot=body.pot,
         tags=body.tags,
         notes=body.notes,
+        winning_hand=body.winning_hand,
         photo_url=body.photo_url,
     )
     db.add(hand)
@@ -147,6 +201,7 @@ def create_hand(
                 name=p.name,
                 hole_cards=p.hole_cards,
                 won=p.won,
+                hand_description=p.hand_description,
                 position=i,
             )
         )
@@ -181,6 +236,7 @@ def list_hands(
             board=h.board,
             pot=h.pot,
             tags=h.tags,
+            winning_hand=h.winning_hand,
             player_count=counts.get(h.id, 0),
             created_at=h.created_at,
         )

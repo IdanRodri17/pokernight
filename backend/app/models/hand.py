@@ -36,6 +36,7 @@ class Hand(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     board: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 3-5 cards
     pot: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # minor units
     tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    winning_hand: Mapped[str | None] = mapped_column(Text, nullable=True)  # e.g. "Two Pair"
     photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -52,6 +53,7 @@ class HandPlayer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     hole_cards: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 2 cards
+    hand_description: Mapped[str | None] = mapped_column(Text, nullable=True)  # e.g. "Two Pair"
     won: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false"), default=False
     )

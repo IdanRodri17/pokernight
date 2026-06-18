@@ -330,6 +330,7 @@ class HandDetectPlayer(BaseModel):
     name: str | None = None
     hole_cards: list[str] = []
     hand_description: str | None = None
+    won: bool = False  # the detector's called winner (re-checked after corrections)
 
 
 class HandPhotoQuality(BaseModel):
@@ -341,7 +342,30 @@ class HandPhotoQuality(BaseModel):
 class HandDetectResult(BaseModel):
     board: list[str] = []  # community cards
     players: list[HandDetectPlayer] = []
+    winning_hand: str | None = None  # the winner's hand, e.g. "Two Pair"
+    tie: bool = False
     quality: HandPhotoQuality
+
+
+# --- Hand winner evaluation (PokerVision /evaluate-winner, heads-up) ---
+
+
+class HandEvaluateRequest(BaseModel):
+    player1_cards: list[str]
+    community_cards: list[str]
+    player2_cards: list[str]
+
+
+class HandEvaluatePlayer(BaseModel):
+    name: str | None = None
+    hand_description: str | None = None
+    won: bool = False
+
+
+class HandEvaluateResult(BaseModel):
+    winning_hand: str | None = None
+    tie: bool = False
+    players: list[HandEvaluatePlayer] = []  # order matches player1, player2
 
 
 # --- Hand logger persistence (Phase 3, Step 12) ---
@@ -351,6 +375,7 @@ class HandPlayerIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     hole_cards: list[str] = []  # 2 cards (or empty if unknown)
     won: bool = False
+    hand_description: str | None = None  # e.g. "Two Pair"
     user_id: uuid.UUID | None = None  # optionally map to a group member
 
 
@@ -360,6 +385,7 @@ class HandCreate(BaseModel):
     tags: list[str] = []  # e.g. bad_beat / hero_call / bluff
     pot: int | None = Field(default=None, ge=0)  # minor units
     notes: str | None = Field(default=None, max_length=2000)
+    winning_hand: str | None = Field(default=None, max_length=80)
     session_id: uuid.UUID | None = None
     photo_url: str | None = None
 
@@ -379,6 +405,7 @@ class HandPlayerOut(BaseModel):
     name: str
     hole_cards: list[str] = []
     won: bool
+    hand_description: str | None = None
     equity_by_street: dict | None = None
 
 
@@ -392,6 +419,7 @@ class HandOut(BaseModel):
     pot: int | None = None
     tags: list[str] = []
     notes: str | None = None
+    winning_hand: str | None = None
     photo_url: str | None = None
     created_at: datetime
     players: list[HandPlayerOut] = []
@@ -401,6 +429,7 @@ class HandSummary(BaseModel):
     id: uuid.UUID
     board: list[str] = []
     pot: int | None = None
+    winning_hand: str | None = None
     tags: list[str] = []
     player_count: int
     created_at: datetime

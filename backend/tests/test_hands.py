@@ -55,8 +55,83 @@ def test_detect_maps_board_players_quality(client, monkeypatch):
     assert body["players"][0]["name"] == "Player 1"
     assert body["players"][0]["hole_cards"] == ["AS", "KS"]
     assert body["players"][0]["hand_description"] == "Pair of Aces"
+    assert body["winning_hand"] == "Pair of Aces"  # the detector's called winner
+    assert body["tie"] is False
+    assert body["players"][0]["won"] is True
+    assert body["players"][1]["won"] is False
     assert body["quality"]["ok"] is True
     assert body["quality"]["cards_detected"] == 9
+
+
+def test_evaluate_winner_requires_auth(client):
+    r = client.post(
+        "/hands/evaluate",
+        json={"player1_cards": ["AS", "KS"], "community_cards": ["2H"], "player2_cards": ["9D", "9C"]},
+    )
+    assert r.status_code == 401
+
+
+def test_evaluate_winner_maps_result(client, monkeypatch):
+    monkeypatch.setattr(pokervision, "evaluate", lambda *a, **k: FAKE)
+    tok = _signup(client, "ev1@x.com")
+    r = client.post(
+        "/hands/evaluate",
+        json={
+            "player1_cards": ["AS", "KS"],
+            "community_cards": ["2H", "7S", "AH", "KD", "5C"],
+            "player2_cards": ["9D", "9C"],
+        },
+        headers=_auth(tok),
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["winning_hand"] == "Pair of Aces"
+    assert body["tie"] is False
+    assert [p["won"] for p in body["players"]] == [True, False]
+    assert body["players"][0]["hand_description"] == "Pair of Aces"
+
+
+def test_evaluate_winner_service_down_is_502(client, monkeypatch):
+    def boom(*a, **k):
+        raise pokervision.PokerVisionError("down")
+
+    monkeypatch.setattr(pokervision, "evaluate", boom)
+    tok = _signup(client, "ev2@x.com")
+    r = client.post(
+        "/hands/evaluate",
+        json={"player1_cards": ["AS", "KS"], "community_cards": ["2H"], "player2_cards": ["9D", "9C"]},
+        headers=_auth(tok),
+    )
+    assert r.status_code == 502
+
+
+def test_evaluate_tie_marks_all_won_and_falls_back_to_hand(client, monkeypatch):
+    tie_response = {
+        "game_analysis": {
+            "community_cards": ["2H", "7S", "AH", "KD", "5C"],
+            "players": [
+                {"name": "Player 1", "hole_cards": ["AC", "AD"], "hand_description": "Flush"},
+                {"name": "Player 2", "hole_cards": ["AS", "AH"], "hand_description": "Flush"},
+            ],
+            "tie": True,  # no single "winner" object
+        },
+    }
+    monkeypatch.setattr(pokervision, "evaluate", lambda *a, **k: tie_response)
+    tok = _signup(client, "ev3@x.com")
+    r = client.post(
+        "/hands/evaluate",
+        json={
+            "player1_cards": ["AC", "AD"],
+            "community_cards": ["2H", "7S", "AH", "KD", "5C"],
+            "player2_cards": ["AS", "AH"],
+        },
+        headers=_auth(tok),
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["tie"] is True
+    assert [p["won"] for p in body["players"]] == [True, True]
+    assert body["winning_hand"] == "Flush"  # falls back to a tied player's hand
 
 
 def test_detect_surfaces_low_quality_without_failing(client, monkeypatch):
@@ -155,12 +230,13 @@ def test_detect_service_down_is_502(client, monkeypatch):
 HAND = {
     "board": ["2H", "7S", "AH", "KD", "5C"],
     "players": [
-        {"name": "Player 1", "hole_cards": ["AS", "KS"], "won": True},
-        {"name": "Player 2", "hole_cards": ["9D", "9C"], "won": False},
+        {"name": "Player 1", "hole_cards": ["AS", "KS"], "won": True, "hand_description": "Two Pair"},
+        {"name": "Player 2", "hole_cards": ["9D", "9C"], "won": False, "hand_description": "Pair"},
     ],
     "tags": ["bad_beat"],
     "pot": 12000,
     "notes": "brutal river",
+    "winning_hand": "Two Pair",
 }
 
 
@@ -179,10 +255,12 @@ def test_create_and_get_hand(client):
     assert body["tags"] == ["bad_beat"]
     assert body["notes"] == "brutal river"
     assert body["currency"] == "ILS"
+    assert body["winning_hand"] == "Two Pair"
     assert len(body["players"]) == 2
     assert [p["name"] for p in body["players"]] == ["Player 1", "Player 2"]  # input order
     assert body["players"][0]["won"] is True
     assert body["players"][0]["hole_cards"] == ["AS", "KS"]
+    assert body["players"][0]["hand_description"] == "Two Pair"
 
     hid = body["id"]
     got = client.get(f"/hands/{hid}", headers=_auth(tok)).json()
