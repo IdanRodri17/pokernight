@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import { PlayingCard } from "@/lib/card-editor";
 import { formatMinor } from "@/lib/money";
+import { useCardImage } from "@/lib/use-card-image";
 
 const TAG_LABELS: Record<string, string> = {
   bad_beat: "Bad beat",
@@ -91,46 +92,17 @@ function Community({
 }
 
 function ShareCard({ handId, token }: { handId: string; token?: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { url, loading, error, load, blob } = useCardImage(handId, token);
   const [canShare, setCanShare] = useState(false);
-  const blobRef = useRef<Blob | null>(null);
 
   useEffect(() => {
     setCanShare(typeof navigator !== "undefined" && typeof navigator.canShare === "function");
   }, []);
 
-  // The card-image endpoint is auth-gated, so fetch it with the token and turn
-  // the PNG into an object URL the <img>/download link can use.
-  useEffect(() => () => {
-    if (url) URL.revokeObjectURL(url);
-  }, [url]);
-
-  async function generate() {
-    if (!token || loading) return;
-    setLoading(true);
-    setError("");
-    try {
-      const res = await apiFetch(`/hands/${handId}/card-image`, token);
-      if (res.ok) {
-        const blob = await res.blob();
-        blobRef.current = blob;
-        setUrl(URL.createObjectURL(blob));
-      } else {
-        setError("Couldn't generate the card image.");
-      }
-    } catch {
-      setError("Couldn't reach the server. Try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function share() {
-    const blob = blobRef.current;
-    if (!blob) return;
-    const file = new File([blob], `poker-hand-${handId}.png`, { type: "image/png" });
+    const b = blob();
+    if (!b) return;
+    const file = new File([b], `poker-hand-${handId}.png`, { type: "image/png" });
     if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: "Poker hand" });
@@ -145,7 +117,7 @@ function ShareCard({ handId, token }: { handId: string; token?: string }) {
       <h2 className="mb-2 text-sm font-semibold text-neutral-400">Share card</h2>
       {!url ? (
         <button
-          onClick={generate}
+          onClick={load}
           disabled={loading || !token}
           className="w-full rounded-lg border border-neutral-700 px-4 py-3 text-sm font-medium text-neutral-200 transition hover:bg-neutral-900 disabled:opacity-50"
         >

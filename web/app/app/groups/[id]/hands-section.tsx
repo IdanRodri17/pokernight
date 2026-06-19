@@ -50,7 +50,17 @@ export function HandsSection({ groupId, currency }: { groupId: string; currency:
 
   return (
     <section>
-      <h2 className="mb-2 text-sm font-semibold text-neutral-400">Hands</h2>
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-neutral-400">Hands</h2>
+        {hands && hands.length > 0 && (
+          <Link
+            href={`/app/groups/${groupId}/media`}
+            className="text-xs text-emerald-400 hover:underline"
+          >
+            🖼️ Gallery →
+          </Link>
+        )}
+      </div>
       {error ? (
         <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
           {error}
