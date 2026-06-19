@@ -34,7 +34,7 @@ from app.schemas import (
     HandPlayerOut,
     HandSummary,
 )
-from app.services import detection, pokervision
+from app.services import detection, feed, pokervision
 
 router = APIRouter(tags=["hands"])
 
@@ -205,6 +205,18 @@ def create_hand(
                 position=i,
             )
         )
+    winner = next((p for p in body.players if p.won), None)
+    feed.emit(
+        db,
+        group_id,
+        feed.TYPE_HAND_LOGGED,
+        {
+            "hand_id": str(hand.id),
+            "winner_name": winner.name if winner else None,
+            "winning_hand": body.winning_hand,
+            "pot": body.pot,
+        },
+    )
     db.commit()
     db.refresh(hand)
     return _hand_out(db, hand)

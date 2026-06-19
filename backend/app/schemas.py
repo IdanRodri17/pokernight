@@ -433,3 +433,15 @@ class HandSummary(BaseModel):
     tags: list[str] = []
     player_count: int
     created_at: datetime
+
+
+# --- Feed (Phase 2 foundation) ---
+
+
+class FeedEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    type: str  # "hand_logged" | "session_result" | ...
+    payload: dict
+    created_at: datetime
