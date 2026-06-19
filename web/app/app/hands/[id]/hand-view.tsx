@@ -33,6 +33,63 @@ type Hand = {
   players: HandPlayer[];
 };
 
+function Seat({ player }: { player: HandPlayer }) {
+  return (
+    <div
+      className={`rounded-xl border p-3 ${
+        player.won
+          ? "border-amber-500/50 bg-amber-500/10"
+          : "border-neutral-800 bg-neutral-900/50"
+      }`}
+    >
+      <div className="mb-2 flex items-center gap-2">
+        <span className="font-semibold">{player.name}</span>
+        {player.won && <span aria-label="winner">👑</span>}
+        {player.hand_description && (
+          <span className="ml-auto text-xs text-neutral-400">{player.hand_description}</span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {player.hole_cards.length === 0 && (
+          <span className="text-sm text-neutral-600">hole cards unknown</span>
+        )}
+        {player.hole_cards.map((c, ci) => (
+          <PlayingCard key={ci} card={c} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Community({
+  board,
+  pot,
+  currency,
+}: {
+  board: string[];
+  pot: number | null;
+  currency: string;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-emerald-300/70">
+        Community
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {board.map((c, i) => (
+          <PlayingCard key={i} card={c} />
+        ))}
+      </div>
+      {pot !== null && (
+        <p className="mt-3 text-center text-sm text-neutral-400">
+          Pot{" "}
+          <span className="font-semibold text-neutral-200">{formatMinor(pot, currency)}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function HandView({ handId }: { handId: string }) {
   const { data } = useSession();
   const token = data?.accessToken;
@@ -111,53 +168,13 @@ export function HandView({ handId }: { handId: string }) {
         </div>
       )}
 
-      {/* Felt table: players + community */}
+      {/* Felt table: community sits between the players */}
       <div className="flex flex-col gap-4 rounded-2xl border border-emerald-900/40 bg-emerald-950/30 p-4">
-        {hand.players.map((p, i) => (
-          <div
-            key={i}
-            className={`rounded-xl border p-3 ${
-              p.won
-                ? "border-amber-500/50 bg-amber-500/10"
-                : "border-neutral-800 bg-neutral-900/50"
-            }`}
-          >
-            <div className="mb-2 flex items-center gap-2">
-              <span className="font-semibold">{p.name}</span>
-              {p.won && <span aria-label="winner">👑</span>}
-              {p.hand_description && (
-                <span className="ml-auto text-xs text-neutral-400">{p.hand_description}</span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {p.hole_cards.length === 0 && (
-                <span className="text-sm text-neutral-600">hole cards unknown</span>
-              )}
-              {p.hole_cards.map((c, ci) => (
-                <PlayingCard key={ci} card={c} />
-              ))}
-            </div>
-          </div>
+        {hand.players[0] && <Seat key="p0" player={hand.players[0]} />}
+        <Community board={hand.board} pot={hand.pot} currency={hand.currency} />
+        {hand.players.slice(1).map((p, i) => (
+          <Seat key={i + 1} player={p} />
         ))}
-
-        <div>
-          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-emerald-300/70">
-            Community
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {hand.board.map((c, i) => (
-              <PlayingCard key={i} card={c} />
-            ))}
-          </div>
-          {hand.pot !== null && (
-            <p className="mt-3 text-center text-sm text-neutral-400">
-              Pot{" "}
-              <span className="font-semibold text-neutral-200">
-                {formatMinor(hand.pot, hand.currency)}
-              </span>
-            </p>
-          )}
-        </div>
       </div>
 
       {hand.notes && (
