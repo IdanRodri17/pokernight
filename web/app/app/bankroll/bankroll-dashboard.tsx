@@ -11,9 +11,6 @@ import { type Range, RangeToggle } from "@/lib/range-toggle";
 
 import { BankrollGraph } from "./bankroll-graph";
 
-// Personal results aren't tied to a group, so there's no per-entry currency yet.
-const CUR = "ILS";
-
 type Location = { location: string; net: number; count: number };
 type TimelineItem = {
   date: string;
@@ -24,6 +21,7 @@ type TimelineItem = {
 };
 type Bankroll = {
   range: string;
+  currency: string;
   total_net: number;
   sessions_count: number;
   win_rate: number | null;
@@ -46,14 +44,14 @@ function Tile({ label, value, valueClass }: { label: string; value: string; valu
   );
 }
 
-const money = (n: number | null) => (n === null ? "—" : netLabel(n, CUR));
-
 export function BankrollDashboard() {
   const { data } = useSession();
   const token = data?.accessToken;
   const [range, setRange] = useState<Range>("all");
   const [b, setB] = useState<Bankroll | null>(null);
   const [error, setError] = useState("");
+  const cur = b?.currency ?? "ILS";
+  const money = (n: number | null) => (n === null ? "—" : netLabel(n, cur));
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -70,6 +68,22 @@ export function BankrollDashboard() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The export endpoint is auth-gated, so fetch as a blob and trigger a download.
+  async function exportCsv() {
+    if (!token) return;
+    const res = await apiFetch(`/me/bankroll/export.csv?range=${range}`, token);
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pokernight-bankroll-${range}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
@@ -103,7 +117,7 @@ export function BankrollDashboard() {
             </div>
             <p className="mt-3 text-xs text-neutral-500">Lifetime net</p>
             <p className={`mt-1 text-4xl font-bold ${netClass(b.total_net)}`}>
-              {netLabel(b.total_net, CUR)}
+              {netLabel(b.total_net, cur)}
             </p>
             <p className="mt-1 text-xs text-neutral-600">
               across {b.sessions_count} {b.sessions_count === 1 ? "game" : "games"}
@@ -118,7 +132,7 @@ export function BankrollDashboard() {
           ) : (
             <>
               {/* Cumulative profit graph (the bankroll curve) */}
-              <BankrollGraph series={b.series} currency={CUR} />
+              <BankrollGraph series={b.series} currency={cur} />
 
               {/* Stat tiles */}
               <div className="grid grid-cols-2 gap-2">
@@ -133,7 +147,7 @@ export function BankrollDashboard() {
                 {b.hours !== null && (
                   <Tile
                     label="Hourly rate"
-                    value={b.hourly_rate === null ? "—" : `${netLabel(b.hourly_rate, CUR)}/hr`}
+                    value={b.hourly_rate === null ? "—" : `${netLabel(b.hourly_rate, cur)}/hr`}
                     valueClass={netClass(b.hourly_rate ?? 0)}
                   />
                 )}
@@ -161,7 +175,7 @@ export function BankrollDashboard() {
                           </span>
                         </span>
                         <span className={`shrink-0 text-sm font-semibold ${netClass(l.net)}`}>
-                          {netLabel(l.net, CUR)}
+                          {netLabel(l.net, cur)}
                         </span>
                       </li>
                     ))}
@@ -171,7 +185,15 @@ export function BankrollDashboard() {
 
               {/* Timeline */}
               <section>
-                <h2 className="mb-2 text-sm font-semibold text-neutral-400">Results</h2>
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-neutral-400">Results</h2>
+                  <button
+                    onClick={exportCsv}
+                    className="text-xs text-emerald-400 hover:underline"
+                  >
+                    ⬇ Export CSV
+                  </button>
+                </div>
                 <ul className="flex flex-col gap-2">
                   {b.timeline.map((t, i) => {
                     const href =
@@ -200,7 +222,7 @@ export function BankrollDashboard() {
                             <span className="mt-0.5 block text-xs text-neutral-500">{t.date}</span>
                           </span>
                           <span className={`shrink-0 text-sm font-semibold ${netClass(t.net)}`}>
-                            {netLabel(t.net, CUR)}
+                            {netLabel(t.net, cur)}
                           </span>
                         </Link>
                       </li>

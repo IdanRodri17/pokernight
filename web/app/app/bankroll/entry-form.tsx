@@ -8,9 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
 import { formatMinor, toMinor, toSignedMinor } from "@/lib/money";
-
-// Personal entries aren't tied to a group, so there's no per-entry currency yet.
-const CUR = "ILS";
+import { useMyCurrency } from "@/lib/use-my-currency";
 
 type Entry = {
   id: string;
@@ -41,6 +39,7 @@ export function EntryForm({ entryId }: { entryId?: string }) {
   const { data } = useSession();
   const token = data?.accessToken;
   const router = useRouter();
+  const cur = useMyCurrency();
   const editing = Boolean(entryId);
 
   const [detailed, setDetailed] = useState(false);
@@ -274,7 +273,7 @@ export function EntryForm({ entryId }: { entryId?: string }) {
                         : "text-neutral-400"
                 }
               >
-                {netPreview === null ? "—" : formatMinor(netPreview, CUR)}
+                {netPreview === null ? "—" : formatMinor(netPreview, cur)}
               </span>
             </p>
 
