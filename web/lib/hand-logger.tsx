@@ -48,10 +48,15 @@ function replaceAt(arr: string[], i: number, value: string): string[] {
   return arr.map((c, idx) => (idx === i ? value : c));
 }
 
-export function HandLogger({ sessionId }: { sessionId: string }) {
+type Target = { kind: "session"; sessionId: string } | { kind: "personal" };
+
+export function HandLogger({ target }: { target: Target }) {
   const { data } = useSession();
   const token = data?.accessToken;
   const router = useRouter();
+
+  const isPersonal = target.kind === "personal";
+  const sessionId = target.kind === "session" ? target.sessionId : null;
 
   const [groupId, setGroupId] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -63,6 +68,8 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
   const [tags, setTags] = useState<string[]>([]);
   const [pot, setPot] = useState("");
   const [notes, setNotes] = useState("");
+  const [location, setLocation] = useState(""); // personal hands note where it was
+  const [saveToPersonal, setSaveToPersonal] = useState(false); // group hands → my folder
   const [quality, setQuality] = useState<DetectResult["quality"] | null>(null);
   const [winningHand, setWinningHand] = useState<string | null>(null);
   const [tie, setTie] = useState(false);
@@ -77,7 +84,7 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
     JSON.stringify([b, ps.map((p) => p.hole_cards)]);
 
   const loadSession = useCallback(async () => {
-    if (!token) return;
+    if (!token || sessionId === null) return;
     const res = await apiFetch(`/sessions/${sessionId}`, token);
     if (res.ok) setGroupId((await res.json()).group_id);
     else if (res.status === 404) setNotFound(true);
@@ -340,7 +347,7 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
     players.every((p) => p.name.trim().length > 0);
 
   async function save() {
-    if (!groupId) return;
+    if (target.kind === "session" && !groupId) return;
     let potMinor: number | null = null;
     if (pot.trim()) {
       potMinor = toMinor(pot);
@@ -351,23 +358,38 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
     }
     setPhase("saving");
     setError("");
-    const res = await apiFetch(`/groups/${groupId}/hands`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        board,
-        players: players.map((p) => ({
-          name: p.name.trim(),
-          hole_cards: p.hole_cards,
-          won: p.won,
-          hand_description: p.hand_description,
-        })),
-        tags,
-        pot: potMinor,
-        notes: notes.trim() || null,
-        winning_hand: winningHand,
-        session_id: sessionId,
-      }),
-    });
+    const playersBody = players.map((p) => ({
+      name: p.name.trim(),
+      hole_cards: p.hole_cards,
+      won: p.won,
+      hand_description: p.hand_description,
+    }));
+    const res = isPersonal
+      ? await apiFetch(`/me/hands`, token, {
+          method: "POST",
+          body: JSON.stringify({
+            board,
+            players: playersBody,
+            tags,
+            pot: potMinor,
+            notes: notes.trim() || null,
+            winning_hand: winningHand,
+            location: location.trim() || null,
+          }),
+        })
+      : await apiFetch(`/groups/${groupId}/hands`, token, {
+          method: "POST",
+          body: JSON.stringify({
+            board,
+            players: playersBody,
+            tags,
+            pot: potMinor,
+            notes: notes.trim() || null,
+            winning_hand: winningHand,
+            session_id: sessionId,
+            save_to_personal: saveToPersonal,
+          }),
+        });
     const body = await res.json().catch(() => null);
     if (res.ok) {
       router.push(`/app/hands/${body.id}`);
@@ -391,10 +413,10 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
       <Link
-        href={`/app/sessions/${sessionId}`}
+        href={isPersonal ? "/app/me/media" : `/app/sessions/${sessionId}`}
         className="text-sm text-neutral-500 hover:text-neutral-300"
       >
-        ← Back to session
+        ← {isPersonal ? "My hands" : "Back to session"}
       </Link>
       <h1 className="text-2xl font-bold tracking-tight">📸 Log the hand</h1>
 
@@ -543,6 +565,20 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
             </div>
           </section>
 
+          {/* Location (personal hands only — group hands use the session's) */}
+          {isPersonal && (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-neutral-500">Location (optional)</span>
+              <input
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                maxLength={120}
+                placeholder="Where was this hand?"
+                className="rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+              />
+            </label>
+          )}
+
           {/* Pot + notes */}
           <label className="flex flex-col gap-1">
             <span className="text-xs text-neutral-500">Pot (optional)</span>
@@ -565,12 +601,24 @@ export function HandLogger({ sessionId }: { sessionId: string }) {
             />
           </label>
 
+          {/* Group hands: optionally keep a copy in the personal folder */}
+          {!isPersonal && (
+            <label className="flex items-center gap-2 text-sm text-neutral-300">
+              <input
+                type="checkbox"
+                checked={saveToPersonal}
+                onChange={(e) => setSaveToPersonal(e.target.checked)}
+              />
+              Also save to my personal folder
+            </label>
+          )}
+
           {error && <p className="text-sm text-red-400">{error}</p>}
 
           <div className="flex gap-2">
             <button
               onClick={save}
-              disabled={!canSave || phase === "saving" || !groupId}
+              disabled={!canSave || phase === "saving" || (target.kind === "session" && !groupId)}
               className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
             >
               {phase === "saving" ? "Saving…" : "Save hand"}

@@ -1,4 +1,4 @@
-import { HandLogger } from "../hand-logger";
+import { HandLogger } from "@/lib/hand-logger";
 
 export default async function LogHandPage({
   params,
@@ -6,5 +6,5 @@ export default async function LogHandPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <HandLogger sessionId={id} />;
+  return <HandLogger target={{ kind: "session", sessionId: id }} />;
 }

@@ -32,6 +32,14 @@ export default async function AppHome() {
         <span className="text-xs text-neutral-500">your lifetime results →</span>
       </Link>
 
+      <Link
+        href="/app/me/media"
+        className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
+      >
+        <span className="font-medium">🖼️ My hands</span>
+        <span className="text-xs text-neutral-500">your personal hand folder →</span>
+      </Link>
+
       <Groups />
     </main>
   );
