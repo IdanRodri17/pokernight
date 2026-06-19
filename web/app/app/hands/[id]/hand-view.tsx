@@ -23,7 +23,7 @@ type HandPlayer = {
 };
 type Hand = {
   id: string;
-  group_id: string;
+  group_id: string | null; // null for a personal-only hand
   currency: string;
   board: string[];
   pot: number | null;
@@ -194,10 +194,10 @@ export function HandView({ handId }: { handId: string }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-6 py-10">
       <Link
-        href={`/app/groups/${hand.group_id}`}
+        href={hand.group_id ? `/app/groups/${hand.group_id}` : "/app/me/media"}
         className="text-sm text-neutral-500 hover:text-neutral-300"
       >
-        ← Back to the group
+        ← {hand.group_id ? "Back to the group" : "My hands"}
       </Link>
 
       <div className="flex items-center justify-between">
