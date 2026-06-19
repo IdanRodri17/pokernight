@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Base URL of the PokerVision detection service (called by /public/winner).
     pokervision_url: str = "https://rodri17-pokervision-backend.hf.space"
 
+    # Directory for stored media (hand-card images). Relative to the API's CWD;
+    # in Docker a named volume is mounted here. Swap MediaStorage to S3 later.
+    media_dir: str = "media"
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

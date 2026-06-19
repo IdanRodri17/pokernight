@@ -17,3 +17,6 @@ httpx>=0.27,<0.29
 
 # Multipart form parsing (file uploads on /public/winner)
 python-multipart>=0.0.9,<1
+
+# Shareable hand-card image rendering (Phase 3, Step 13)
+Pillow>=10.4,<12.2

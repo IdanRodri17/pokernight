@@ -12,6 +12,10 @@ venv/
 .env
 .env.local
 
+# Stored media (hand-card images) — local dev writes here; Docker uses a volume
+backend/media/
+media/
+
 # Node / Next.js
 node_modules/
 .next/

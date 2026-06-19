@@ -4,6 +4,11 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# DejaVu Sans gives the hand-card PNG renderer (Pillow) clean text + suit glyphs.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 # psycopg[binary] bundles libpq, so no system build deps are needed.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

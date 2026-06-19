@@ -12,7 +12,7 @@ All reads/writes require group membership (404, never 403, for non-members).
 """
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -34,7 +34,8 @@ from app.schemas import (
     HandPlayerOut,
     HandSummary,
 )
-from app.services import detection, feed, pokervision
+from app.services import card_image, detection, feed, pokervision
+from app.services.storage import MediaStorage, get_media_storage
 
 router = APIRouter(tags=["hands"])
 
@@ -266,3 +267,47 @@ def get_hand(
     if hand is None or _member(db, hand.group_id, user.id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
     return _hand_out(db, hand)
+
+
+@router.get("/hands/{hand_id}/card-image")
+def hand_card_image(
+    hand_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: MediaStorage = Depends(get_media_storage),
+) -> Response:
+    """A shareable PNG of the hand (board + players + winner + pot).
+
+    Rendered once and cached in MediaStorage; subsequent requests serve the blob.
+    Hands are immutable after logging, but the pot's currency symbol comes from
+    the (mutable) group currency, so the cache key includes it — changing the
+    group currency simply renders a fresh image under a new key.
+    """
+    hand = db.get(Hand, hand_id)
+    if hand is None or _member(db, hand.group_id, user.id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
+
+    currency = db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
+    key = f"hands/{hand_id}-{currency}.png"
+    png = storage.load(key)
+    if png is None:
+        players = db.scalars(
+            select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.position)
+        ).all()
+        png = card_image.render_hand(
+            hand.board,
+            [
+                {
+                    "name": p.name,
+                    "hole_cards": p.hole_cards,
+                    "won": p.won,
+                    "hand_description": p.hand_description,
+                }
+                for p in players
+            ],
+            hand.winning_hand,
+            hand.pot,
+            currency,
+        )
+        storage.save(key, png, "image/png")
+    return Response(content=png, media_type="image/png")
