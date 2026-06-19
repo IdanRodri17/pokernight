@@ -12,9 +12,9 @@ venv/
 .env
 .env.local
 
-# Stored media (hand-card images) — local dev writes here; Docker uses a volume
+# Stored media (hand-card images) — local dev writes here; Docker uses a volume.
+# Keep this specific: a bare "media/" also matches the web app's media route folders.
 backend/media/
-media/
 
 # Node / Next.js
 node_modules/
