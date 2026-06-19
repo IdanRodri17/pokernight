@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
 import { CardEditor, PlayingCard } from "@/lib/card-editor";
+import { FELT, FELT_INSET, RAIL, WINNER_SEAT } from "@/lib/felt";
 import { toMinor } from "@/lib/money";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -319,9 +320,10 @@ export function HandLogger({ target }: { target: Target }) {
     return (
       <div
         key={pi}
-        className={`rounded-xl border p-4 ${
-          p.won ? "border-amber-500/50 bg-amber-500/10" : "border-neutral-800 bg-neutral-900/40"
+        className={`rounded-xl p-4 ${
+          p.won ? "" : "border border-neutral-800 bg-neutral-900/40"
         }`}
+        style={p.won ? WINNER_SEAT : undefined}
       >
         <div className="flex items-center gap-2">
           <input
@@ -609,8 +611,12 @@ export function HandLogger({ target }: { target: Target }) {
             </button>
           </div>
 
-          {/* Felt table: community sits between the players */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-emerald-900/40 bg-emerald-950/30 p-4">
+          {/* Felt table under a polished rail; community sits between players */}
+          <div className="rounded-3xl p-1.5 shadow-xl" style={{ background: RAIL }}>
+          <div
+            className="flex flex-col gap-3 rounded-[1.3rem] p-4"
+            style={{ background: FELT, boxShadow: FELT_INSET }}
+          >
             {players[0] && renderPlayer(0)}
             {renderBoard()}
             {players.slice(1).map((_, i) => renderPlayer(i + 1))}
@@ -632,6 +638,7 @@ export function HandLogger({ target }: { target: Target }) {
                 + player
               </button>
             )}
+          </div>
           </div>
 
           {/* Tags */}

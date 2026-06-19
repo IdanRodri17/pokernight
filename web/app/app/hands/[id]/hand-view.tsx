@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import { PlayingCard } from "@/lib/card-editor";
+import { FELT, FELT_INSET, FOIL, FOIL_SHEEN, RAIL, WINNER_SEAT } from "@/lib/felt";
 import { formatMinor } from "@/lib/money";
 import { useCardImage } from "@/lib/use-card-image";
 
@@ -38,17 +39,16 @@ type Hand = {
 function Seat({ player }: { player: HandPlayer }) {
   return (
     <div
-      className={`rounded-xl border p-3 ${
-        player.won
-          ? "border-amber-500/50 bg-amber-500/10"
-          : "border-neutral-800 bg-neutral-900/50"
-      }`}
+      className={`rounded-xl p-3 ${player.won ? "" : "border border-neutral-800 bg-neutral-900/50"}`}
+      style={player.won ? WINNER_SEAT : undefined}
     >
       <div className="mb-2 flex items-center gap-2">
-        <span className="font-semibold">{player.name}</span>
+        <span className={`font-semibold ${player.won ? "text-amber-100" : ""}`}>{player.name}</span>
         {player.won && <span aria-label="winner">👑</span>}
         {player.hand_description && (
-          <span className="ml-auto text-xs text-neutral-400">{player.hand_description}</span>
+          <span className={`ml-auto text-xs ${player.won ? "text-amber-300/90" : "text-neutral-400"}`}>
+            {player.hand_description}
+          </span>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -83,9 +83,13 @@ function Community({
         ))}
       </div>
       {pot !== null && (
-        <p className="mt-3 text-center text-sm text-neutral-400">
-          Pot{" "}
-          <span className="font-semibold text-neutral-200">{formatMinor(pot, currency)}</span>
+        <p className="mt-3 flex items-center justify-center gap-2 text-sm">
+          <span
+            className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-amber-200"
+            style={{ background: "#d4a02a" }}
+            aria-hidden
+          />
+          <span className="font-semibold text-amber-100">Pot {formatMinor(pot, currency)}</span>
         </p>
       )}
     </div>
@@ -217,14 +221,23 @@ export function HandView({ handId }: { handId: string }) {
         </div>
       </div>
 
-      {/* Winner banner */}
+      {/* Winner banner — gold foil */}
       {winnerLabel && (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-5 text-center">
-          <div className="text-3xl">🏆</div>
-          <p className="mt-1 text-lg font-bold text-amber-200">{winnerLabel} wins</p>
-          {hand.winning_hand && (
-            <p className="text-sm text-amber-300/80">{hand.winning_hand}</p>
-          )}
+        <div
+          className="relative overflow-hidden rounded-2xl px-4 py-5 text-center shadow-lg"
+          style={{ background: FOIL }}
+        >
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-1/2"
+            style={{ background: FOIL_SHEEN }}
+          />
+          <div className="relative">
+            <div className="text-3xl">🏆</div>
+            <p className="mt-1 text-lg font-extrabold text-amber-950">{winnerLabel} wins</p>
+            {hand.winning_hand && (
+              <p className="text-sm font-medium text-amber-900/80">{hand.winning_hand}</p>
+            )}
+          </div>
         </div>
       )}
 
@@ -241,13 +254,18 @@ export function HandView({ handId }: { handId: string }) {
         </div>
       )}
 
-      {/* Felt table: community sits between the players */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-emerald-900/40 bg-emerald-950/30 p-4">
-        {hand.players[0] && <Seat key="p0" player={hand.players[0]} />}
-        <Community board={hand.board} pot={hand.pot} currency={hand.currency} />
-        {hand.players.slice(1).map((p, i) => (
-          <Seat key={i + 1} player={p} />
-        ))}
+      {/* Felt table under a polished rail; community sits between the players */}
+      <div className="rounded-3xl p-1.5 shadow-xl" style={{ background: RAIL }}>
+        <div
+          className="flex flex-col gap-4 rounded-[1.3rem] p-4"
+          style={{ background: FELT, boxShadow: FELT_INSET }}
+        >
+          {hand.players[0] && <Seat key="p0" player={hand.players[0]} />}
+          <Community board={hand.board} pot={hand.pot} currency={hand.currency} />
+          {hand.players.slice(1).map((p, i) => (
+            <Seat key={i + 1} player={p} />
+          ))}
+        </div>
       </div>
 
       <ShareCard handId={handId} token={token} />

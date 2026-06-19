@@ -50,7 +50,7 @@ is `#0a0a0a` bg / `#ededed` text (set in `globals.css`).
 - **Card / tile**: `rounded-xl border border-neutral-800 bg-neutral-900/60`
   (interactive/list items) or `bg-neutral-900/40` (passive panels).
 - **Inset / quiet panel**: `rounded-lg border border-neutral-800 bg-neutral-900/40`.
-- **Felt table** (where cards are shown): `rounded-2xl border border-emerald-900/40 bg-emerald-950/30`.
+- **Felt table** (the signature "Felt & Foil" treatment): a polished rail wrapping a top-lit felt panel. Use the shared tokens in `@/lib/felt` (`RAIL`, `FELT`, `FELT_INSET`) as inline `style` backgrounds — `<div className="rounded-3xl p-1.5 shadow-xl" style={{background:RAIL}}><div className="rounded-[1.3rem] p-4" style={{background:FELT,boxShadow:FELT_INSET}}>…</div></div>`. The winner's seat uses `WINNER_SEAT` (gold foil rail + halo); the winner banner uses `FOIL` + `FOIL_SHEEN` with dark `text-amber-950`. Gold is the *win* moment — don't reuse the foil elsewhere.
 - **Hover on interactive surfaces**: `border-neutral-700` (border lightens) +
   `transition`. Don't change the fill on hover for cards — lighten the border.
 - **Radii**: `rounded-lg` for controls/inputs/list rows, `rounded-xl` for cards,
