@@ -13,7 +13,7 @@ All reads/writes require group membership (404, never 403, for non-members).
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -33,6 +33,7 @@ from app.schemas import (
     HandPhotoQuality,
     HandPlayerOut,
     HandSummary,
+    HandUpdate,
     PersonalHandCreate,
 )
 from app.services import card_image, detection, feed, pokervision
@@ -66,6 +67,15 @@ def _currency_for(db: Session, hand: Hand) -> str:
     if hand.group_id is None:
         return "ILS"  # personal hands have no group currency yet
     return db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
+
+
+def _can_edit_hand(hand: Hand, user_id: uuid.UUID) -> bool:
+    """Only the person who logged the hand may edit it."""
+    return hand.logged_by == user_id
+
+
+def _invalidate_card_image(storage: MediaStorage, hand_id: uuid.UUID) -> None:
+    storage.delete_prefix(f"hands/{hand_id}-")
 
 
 # --- detection (Step 11) ---
@@ -395,6 +405,59 @@ def get_hand(
     return _hand_out(db, hand)
 
 
+@router.patch("/hands/{hand_id}", response_model=HandOut)
+def update_hand(
+    hand_id: uuid.UUID,
+    body: HandUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: MediaStorage = Depends(get_media_storage),
+) -> HandOut:
+    """Edit a logged hand (the logger only). Fully replaces the editable fields
+    and the player set, then invalidates the cached card image."""
+    hand = db.get(Hand, hand_id)
+    if hand is None or not _can_edit_hand(hand, user.id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
+
+    # On a group hand, a player mapped to a user must be a member of that group.
+    if hand.group_id is not None:
+        for p in body.players:
+            if p.user_id is not None and _member(db, hand.group_id, p.user_id) is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="That player isn't in this group"
+                )
+
+    hand.board = body.board
+    hand.pot = body.pot
+    hand.tags = body.tags
+    hand.notes = body.notes
+    hand.winning_hand = body.winning_hand
+    if hand.group_id is None:
+        hand.location = body.location  # personal hands note their own location
+    elif body.save_to_personal is not None:
+        hand.saved_to_personal = body.save_to_personal
+
+    db.execute(delete(HandPlayer).where(HandPlayer.hand_id == hand.id))
+    db.flush()
+    for i, p in enumerate(body.players):
+        db.add(
+            HandPlayer(
+                hand_id=hand.id,
+                user_id=p.user_id if hand.group_id is not None else None,
+                name=p.name,
+                hole_cards=p.hole_cards,
+                won=p.won,
+                hand_description=p.hand_description,
+                position=i,
+            )
+        )
+
+    _invalidate_card_image(storage, hand_id)
+    db.commit()
+    db.refresh(hand)
+    return _hand_out(db, hand)
+
+
 @router.get("/hands/{hand_id}/card-image")
 def hand_card_image(
     hand_id: uuid.UUID,
@@ -405,9 +468,8 @@ def hand_card_image(
     """A shareable PNG of the hand (board + players + winner + pot).
 
     Rendered once and cached in MediaStorage; subsequent requests serve the blob.
-    Hands are immutable after logging, but the pot's currency symbol comes from
-    the (mutable) group currency, so the cache key includes it — changing the
-    group currency simply renders a fresh image under a new key.
+    Editing a hand invalidates the cache (see update_hand), and the cache key
+    includes the group currency, so a currency change renders a fresh image.
     """
     hand = db.get(Hand, hand_id)
     if hand is None or not _can_view_hand(db, hand, user.id):

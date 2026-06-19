@@ -19,6 +19,8 @@ class MediaStorage(Protocol):
 
     def exists(self, key: str) -> bool: ...
 
+    def delete_prefix(self, prefix: str) -> None: ...
+
 
 def _safe_key(key: str) -> str:
     """Validate a forward-slash relative storage key, rejecting anything that
@@ -63,6 +65,15 @@ class LocalMediaStorage:
 
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
+
+    def delete_prefix(self, prefix: str) -> None:
+        """Delete every blob whose key starts with ``prefix`` (e.g. all currency
+        variants of one hand's card image). Used to invalidate a cache on edit."""
+        base = self._path(prefix)
+        parent = base.parent
+        if parent.is_dir():
+            for p in parent.glob(f"{base.name}*"):
+                p.unlink()
 
 
 _storage: LocalMediaStorage | None = None

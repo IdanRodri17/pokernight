@@ -422,6 +422,24 @@ class PersonalHandCreate(BaseModel):
         return self
 
 
+class HandUpdate(BaseModel):
+    """Full replacement of a hand's editable fields (board, players, meta)."""
+
+    board: list[str] = []
+    players: list[HandPlayerIn] = []
+    tags: list[str] = []
+    pot: int | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, max_length=2000)
+    winning_hand: str | None = Field(default=None, max_length=80)
+    location: str | None = Field(default=None, max_length=120)
+    save_to_personal: bool | None = None  # only meaningful for group hands
+
+    @model_validator(mode="after")
+    def _validate(self) -> "HandUpdate":
+        _validate_hand_shape(self.board, self.players)
+        return self
+
+
 class HandPlayerOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
