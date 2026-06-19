@@ -7,16 +7,26 @@ image), falling back to Pillow's default so it never hard-fails.
 import io
 import math
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 W = 720
 CW, CH, GAP = 70, 98, 12
+RAIL_W = 14  # wood rail framing the felt
 
-BG = (8, 38, 28)  # felt green
+# Felt & Foil palette: real felt under a polished rail, gold foil for the winner.
+WOOD = (58, 42, 18)  # the rail
+FELT_TOP = (21, 84, 62)
+FELT_BOTTOM = (6, 36, 27)
+FOIL_TOP = (243, 226, 166)
+FOIL_BOTTOM = (154, 107, 19)
+FOIL_TEXT = (61, 41, 6)
+WIN_TINT_TOP = (60, 47, 14)
+WIN_TINT_BOTTOM = (26, 21, 8)
+CHIP = (212, 160, 42)
+CHIP_RING = (240, 216, 148)
 PANEL = (23, 23, 23)
 PANEL_OUTLINE = (45, 45, 45)
-WIN_BG = (52, 40, 10)
-WIN_OUTLINE = (245, 158, 11)
+WIN_OUTLINE = (212, 160, 42)
 WHITE = (255, 255, 255)
 CARD_BORDER = (205, 205, 205)
 RED = (220, 38, 38)
@@ -44,6 +54,38 @@ def _font(size: int) -> ImageFont.ImageFont:
         except OSError:
             continue
     return ImageFont.load_default(size)
+
+
+def _paste_gradient(img, box, top, bottom, radius=0, horizontal=False) -> None:
+    """Fill a (rounded) box in img with a 2-stop linear gradient."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    grad = Image.new("RGB", (w, h), top)
+    gd = ImageDraw.Draw(grad)
+    n = w if horizontal else h
+    for i in range(n):
+        t = i / max(1, n - 1)
+        c = tuple(int(top[k] + (bottom[k] - top[k]) * t) for k in range(3))
+        gd.line([(i, 0), (i, h)] if horizontal else [(0, i), (w, i)], fill=c)
+    mask = None
+    if radius > 0:
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=radius, fill=255)
+    img.paste(grad, (x0, y0), mask)
+
+
+def _sheen(img, box, radius=16, alpha=120) -> None:
+    """Paste a top-down white highlight over a box (the foil 'shine')."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    overlay = Image.new("RGB", (w, h), WHITE)
+    fade = Image.new("L", (w, h), 0)
+    fd = ImageDraw.Draw(fade)
+    for i in range(h):
+        fd.line([(0, i), (w, i)], fill=int(alpha * (1 - i / max(1, h - 1))))
+    rmask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(rmask).rounded_rectangle([0, 0, w - 1, h - 1], radius=radius, fill=255)
+    img.paste(overlay, (x0, y0), ImageChops.multiply(fade, rmask))
 
 
 def _draw_star(draw, cx: float, cy: float, r: float, fill) -> None:
@@ -95,12 +137,14 @@ def render_hand(
 ) -> bytes:
     """players: [{name, hole_cards, won, hand_description}]. Returns PNG bytes."""
     rank_f, suit_f = _font(20), _font(34)
-    title_f, name_f, small_f, label_f = _font(40), _font(26), _font(18), _font(16)
+    title_f, name_f, small_f, label_f = _font(38), _font(26), _font(18), _font(16)
     cx = W // 2
 
     per_player = 195
-    height = 30 + 100 + len(players) * per_player + (26 + CH + 16) + 60 + 30
-    img = Image.new("RGB", (W, height), BG)
+    height = 30 + 120 + len(players) * per_player + (26 + CH + 16) + 70 + 30
+    # Wood rail with an inset felt panel (top-lit gradient).
+    img = Image.new("RGB", (W, height), WOOD)
+    _paste_gradient(img, (RAIL_W, RAIL_W, W - RAIL_W, height - RAIL_W), FELT_TOP, FELT_BOTTOM, radius=26)
     draw = ImageDraw.Draw(img)
 
     y = 30
@@ -108,32 +152,44 @@ def render_hand(
     if winners:
         label = "Split pot" if len(winners) > 1 else (winners[0].get("name") or "Winner")
         title = f"{label} wins"
-        tw = draw.textlength(title, font=title_f)
-        draw.text((cx, y + 22), title, font=title_f, fill=GOLD, anchor="mm")
-        _draw_star(draw, cx - tw / 2 - 24, y + 22, 16, GOLD)
+        tw = int(draw.textlength(title, font=title_f))
+        banner_h = 90 if winning_hand else 64
+        bw = min(W - 70, tw + 150)
+        bx0 = cx - bw // 2
+        # gold-foil banner: horizontal gradient + a top sheen
+        _paste_gradient(img, (bx0, y, bx0 + bw, y + banner_h), FOIL_TOP, FOIL_BOTTOM, radius=18, horizontal=True)
+        _sheen(img, (bx0, y, bx0 + bw, y + banner_h // 2), radius=18)
+        ty = y + (32 if winning_hand else banner_h // 2)
+        draw.text((cx + 14, ty), title, font=title_f, fill=FOIL_TEXT, anchor="mm")
+        _draw_star(draw, cx - tw / 2 - 6, ty, 15, FOIL_TEXT)
         if winning_hand:
-            draw.text((cx, y + 66), winning_hand, font=name_f, fill=GOLD_SOFT, anchor="mm")
-    y += 100
+            draw.text((cx, y + 66), winning_hand, font=small_f, fill=FOIL_TEXT, anchor="mm")
+        y += banner_h + 22
+    else:
+        y += 20
 
     def draw_player(p: dict) -> None:
         nonlocal y
         won = bool(p.get("won"))
         has_desc = bool(p.get("hand_description"))
         block_h = 14 + 30 + CH + (24 if has_desc else 8) + 8
-        draw.rounded_rectangle(
-            [40, y, W - 40, y + block_h],
-            radius=14,
-            fill=WIN_BG if won else PANEL,
-            outline=WIN_OUTLINE if won else PANEL_OUTLINE,
-            width=2,
-        )
+        if won:
+            _paste_gradient(img, (40, y, W - 40, y + block_h), WIN_TINT_TOP, WIN_TINT_BOTTOM, radius=14)
+            draw.rounded_rectangle([40, y, W - 40, y + block_h], radius=14, outline=WIN_OUTLINE, width=2)
+        else:
+            draw.rounded_rectangle(
+                [40, y, W - 40, y + block_h], radius=14, fill=PANEL, outline=PANEL_OUTLINE, width=2
+            )
         name = p.get("name") or "Player"
         draw.text((60, y + 12), name, font=name_f, fill=GOLD if won else WHITE)
         if won:
             nw = draw.textlength(name, font=name_f)
             _draw_star(draw, 60 + nw + 20, y + 12 + 14, 11, GOLD)
         if has_desc:
-            draw.text((W - 60, y + 16), p["hand_description"], font=small_f, fill=MUTED, anchor="ra")
+            draw.text(
+                (W - 60, y + 16), p["hand_description"], font=small_f,
+                fill=GOLD_SOFT if won else MUTED, anchor="ra",
+            )
         _draw_cards(draw, p.get("hole_cards") or [], cx, y + 14 + 30, rank_f, suit_f)
         y += block_h + 14
 
@@ -148,7 +204,11 @@ def render_hand(
         draw_player(p)
 
     if pot is not None:
-        draw.text((cx, y + 14), f"Pot {_money(pot, currency)}", font=name_f, fill=WHITE, anchor="mm")
+        text = f"Pot {_money(pot, currency)}"
+        tw = draw.textlength(text, font=name_f)
+        draw.text((cx, y + 18), text, font=name_f, fill=GOLD, anchor="mm")
+        chip_x = cx - tw / 2 - 22
+        draw.ellipse([chip_x - 11, y + 7, chip_x + 11, y + 29], fill=CHIP, outline=CHIP_RING, width=3)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
