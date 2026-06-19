@@ -379,6 +379,13 @@ class HandPlayerIn(BaseModel):
     user_id: uuid.UUID | None = None  # optionally map to a group member
 
 
+def _validate_hand_shape(board: list[str], players: list) -> None:
+    if not 3 <= len(board) <= 5:
+        raise ValueError("A board has 3 to 5 cards")
+    if not players:
+        raise ValueError("Log at least one player")
+
+
 class HandCreate(BaseModel):
     board: list[str] = []  # 3-5 community cards
     players: list[HandPlayerIn] = []
@@ -388,13 +395,30 @@ class HandCreate(BaseModel):
     winning_hand: str | None = Field(default=None, max_length=80)
     session_id: uuid.UUID | None = None
     photo_url: str | None = None
+    # Also keep a copy in the logger's personal media folder.
+    save_to_personal: bool = False
 
     @model_validator(mode="after")
     def _validate(self) -> "HandCreate":
-        if not 3 <= len(self.board) <= 5:
-            raise ValueError("A board has 3 to 5 cards")
-        if not self.players:
-            raise ValueError("Log at least one player")
+        _validate_hand_shape(self.board, self.players)
+        return self
+
+
+class PersonalHandCreate(BaseModel):
+    """A hand logged straight to the user's personal folder (no group)."""
+
+    board: list[str] = []
+    players: list[HandPlayerIn] = []
+    tags: list[str] = []
+    pot: int | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, max_length=2000)
+    winning_hand: str | None = Field(default=None, max_length=80)
+    location: str | None = Field(default=None, max_length=120)
+    photo_url: str | None = None
+
+    @model_validator(mode="after")
+    def _validate(self) -> "PersonalHandCreate":
+        _validate_hand_shape(self.board, self.players)
         return self
 
 
@@ -411,8 +435,8 @@ class HandPlayerOut(BaseModel):
 
 class HandOut(BaseModel):
     id: uuid.UUID
-    group_id: uuid.UUID
-    currency: str  # the group's currency, for formatting the pot
+    group_id: uuid.UUID | None = None  # None for a personal-only hand
+    currency: str  # the group's currency (or ILS for personal), for the pot
     session_id: uuid.UUID | None = None
     logged_by: uuid.UUID
     board: list[str] = []
@@ -420,6 +444,8 @@ class HandOut(BaseModel):
     tags: list[str] = []
     notes: str | None = None
     winning_hand: str | None = None
+    location: str | None = None
+    saved_to_personal: bool = False
     photo_url: str | None = None
     created_at: datetime
     players: list[HandPlayerOut] = []
@@ -429,6 +455,7 @@ class HandSummary(BaseModel):
     id: uuid.UUID
     board: list[str] = []
     pot: int | None = None
+    currency: str = "ILS"  # the hand's group currency (or ILS for personal)
     winning_hand: str | None = None
     winner_name: str | None = None
     location: str | None = None

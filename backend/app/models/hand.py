@@ -24,14 +24,15 @@ TAG_BLUFF = "bluff"
 class Hand(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "hands"
 
-    group_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("groups.id"), nullable=False, index=True
+    # NULL for a personal-only hand (logged to the user's own folder, no group).
+    group_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("groups.id"), nullable=True, index=True
     )
     session_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("sessions.id"), nullable=True, index=True
     )
     logged_by: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id"), nullable=False
+        GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
     board: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 3-5 cards
     pot: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # minor units
@@ -39,6 +40,13 @@ class Hand(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     winning_hand: Mapped[str | None] = mapped_column(Text, nullable=True)  # e.g. "Two Pair"
     photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Free-text "where it was" — set by the logger on personal hands; group hands
+    # fall back to their session's location.
+    location: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A group hand the logger chose to also keep in their personal folder.
+    saved_to_personal: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false"), default=False
+    )
 
 
 class HandPlayer(UUIDPrimaryKeyMixin, TimestampMixin, Base):

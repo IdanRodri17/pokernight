@@ -13,7 +13,7 @@ All reads/writes require group membership (404, never 403, for non-members).
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -33,6 +33,7 @@ from app.schemas import (
     HandPhotoQuality,
     HandPlayerOut,
     HandSummary,
+    PersonalHandCreate,
 )
 from app.services import card_image, detection, feed, pokervision
 from app.services.storage import MediaStorage, get_media_storage
@@ -48,6 +49,23 @@ def _member(db: Session, group_id: uuid.UUID, user_id: uuid.UUID) -> GroupMember
             GroupMember.status == STATUS_ACTIVE,
         )
     )
+
+
+def _can_view_hand(db: Session, hand: Hand, user_id: uuid.UUID) -> bool:
+    """A personal hand is the logger's own; a group hand is visible to members.
+    The logger also keeps access to a group hand they saved to their personal
+    folder, even if they later leave the group (it lives in their folder)."""
+    if hand.group_id is None:
+        return hand.logged_by == user_id
+    if hand.logged_by == user_id and hand.saved_to_personal:
+        return True
+    return _member(db, hand.group_id, user_id) is not None
+
+
+def _currency_for(db: Session, hand: Hand) -> str:
+    if hand.group_id is None:
+        return "ILS"  # personal hands have no group currency yet
+    return db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
 
 
 # --- detection (Step 11) ---
@@ -140,11 +158,10 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
     players = db.scalars(
         select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.position)
     ).all()
-    currency = db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
     return HandOut(
         id=hand.id,
         group_id=hand.group_id,
-        currency=currency,
+        currency=_currency_for(db, hand),
         session_id=hand.session_id,
         logged_by=hand.logged_by,
         board=hand.board,
@@ -152,6 +169,8 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         tags=hand.tags,
         notes=hand.notes,
         winning_hand=hand.winning_hand,
+        location=hand.location,
+        saved_to_personal=hand.saved_to_personal,
         photo_url=hand.photo_url,
         created_at=hand.created_at,
         players=[HandPlayerOut.model_validate(p) for p in players],
@@ -191,6 +210,7 @@ def create_hand(
         notes=body.notes,
         winning_hand=body.winning_hand,
         photo_url=body.photo_url,
+        saved_to_personal=body.save_to_personal,
     )
     db.add(hand)
     db.flush()
@@ -223,17 +243,9 @@ def create_hand(
     return _hand_out(db, hand)
 
 
-@router.get("/groups/{group_id}/hands", response_model=list[HandSummary])
-def list_hands(
-    group_id: uuid.UUID,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> list[HandSummary]:
-    if _member(db, group_id, user.id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
-    hands = db.scalars(
-        select(Hand).where(Hand.group_id == group_id).order_by(Hand.created_at.desc())
-    ).all()
+def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
+    """Build HandSummary rows for a set of hands: player counts, winner label
+    (split-pot aware), and location (the hand's own, else its session's)."""
     if not hands:
         return []
     ids = [h.id for h in hands]
@@ -244,7 +256,6 @@ def list_hands(
             .group_by(HandPlayer.hand_id)
         ).all()
     )
-    # Winner name(s) per hand (a split pot has several won=True players).
     winners_by_hand: dict[uuid.UUID, list[str]] = {}
     for hid, name in db.execute(
         select(HandPlayer.hand_id, HandPlayer.name).where(
@@ -257,11 +268,10 @@ def list_hands(
         names = winners_by_hand.get(hid, [])
         return "Split pot" if len(names) > 1 else (names[0] if names else None)
 
-    # Where the hand was played (from its session, when linked).
     session_ids = [h.session_id for h in hands if h.session_id]
-    locations: dict[uuid.UUID, str | None] = {}
+    session_locations: dict[uuid.UUID, str | None] = {}
     if session_ids:
-        locations = dict(
+        session_locations = dict(
             db.execute(
                 select(GameSession.id, GameSession.location).where(
                     GameSession.id.in_(session_ids)
@@ -269,20 +279,108 @@ def list_hands(
             ).all()
         )
 
+    # Per-hand currency: a personal folder mixes ILS-personal hands with group
+    # hands that may use another currency, so resolve each group's.
+    group_ids = {h.group_id for h in hands if h.group_id is not None}
+    group_currencies: dict[uuid.UUID, str] = {}
+    if group_ids:
+        group_currencies = dict(
+            db.execute(
+                select(Group.id, Group.currency).where(Group.id.in_(group_ids))
+            ).all()
+        )
+
+    def location_for(h: Hand) -> str | None:
+        return h.location or (session_locations.get(h.session_id) if h.session_id else None)
+
+    def currency_for(h: Hand) -> str:
+        return (group_currencies.get(h.group_id) or "ILS") if h.group_id else "ILS"
+
     return [
         HandSummary(
             id=h.id,
             board=h.board,
             pot=h.pot,
+            currency=currency_for(h),
             tags=h.tags,
             winning_hand=h.winning_hand,
             winner_name=winner_label(h.id),
-            location=locations.get(h.session_id) if h.session_id else None,
+            location=location_for(h),
             player_count=counts.get(h.id, 0),
             created_at=h.created_at,
         )
         for h in hands
     ]
+
+
+@router.get("/groups/{group_id}/hands", response_model=list[HandSummary])
+def list_hands(
+    group_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[HandSummary]:
+    if _member(db, group_id, user.id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Group not found")
+    hands = db.scalars(
+        select(Hand).where(Hand.group_id == group_id).order_by(Hand.created_at.desc())
+    ).all()
+    return _summaries(db, hands)
+
+
+@router.post("/me/hands", response_model=HandOut, status_code=status.HTTP_201_CREATED)
+def create_personal_hand(
+    body: PersonalHandCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> HandOut:
+    """Log a hand straight to the user's personal folder (no group)."""
+    hand = Hand(
+        group_id=None,
+        session_id=None,
+        logged_by=user.id,
+        board=body.board,
+        pot=body.pot,
+        tags=body.tags,
+        notes=body.notes,
+        winning_hand=body.winning_hand,
+        location=body.location,
+        photo_url=body.photo_url,
+    )
+    db.add(hand)
+    db.flush()
+    for i, p in enumerate(body.players):
+        db.add(
+            HandPlayer(
+                hand_id=hand.id,
+                user_id=None,  # personal hands track names, not memberships
+                name=p.name,
+                hole_cards=p.hole_cards,
+                won=p.won,
+                hand_description=p.hand_description,
+                position=i,
+            )
+        )
+    db.commit()
+    db.refresh(hand)
+    return _hand_out(db, hand)
+
+
+@router.get("/me/hands", response_model=list[HandSummary])
+def list_personal_hands(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[HandSummary]:
+    """The user's personal folder: hands they logged that are either personal-only
+    (no group) or group hands they ticked to also keep in their folder."""
+    hands = db.scalars(
+        select(Hand)
+        .where(
+            Hand.logged_by == user.id,
+            or_(Hand.group_id.is_(None), Hand.saved_to_personal.is_(True)),
+        )
+        .order_by(Hand.created_at.desc())
+    ).all()
+    return _summaries(db, hands)
 
 
 @router.get("/hands/{hand_id}", response_model=HandOut)
@@ -292,7 +390,7 @@ def get_hand(
     db: Session = Depends(get_db),
 ) -> HandOut:
     hand = db.get(Hand, hand_id)
-    if hand is None or _member(db, hand.group_id, user.id) is None:
+    if hand is None or not _can_view_hand(db, hand, user.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
     return _hand_out(db, hand)
 
@@ -312,10 +410,10 @@ def hand_card_image(
     group currency simply renders a fresh image under a new key.
     """
     hand = db.get(Hand, hand_id)
-    if hand is None or _member(db, hand.group_id, user.id) is None:
+    if hand is None or not _can_view_hand(db, hand, user.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
 
-    currency = db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
+    currency = _currency_for(db, hand)
     key = f"hands/{hand_id}-{currency}.png"
     png = storage.load(key)
     if png is None:
