@@ -65,7 +65,8 @@ def _can_view_hand(db: Session, hand: Hand, user_id: uuid.UUID) -> bool:
 
 def _currency_for(db: Session, hand: Hand) -> str:
     if hand.group_id is None:
-        return "ILS"  # personal hands have no group currency yet
+        # personal hand → the logger's preferred currency
+        return db.scalar(select(User.currency).where(User.id == hand.logged_by)) or "ILS"
     return db.scalar(select(Group.currency).where(Group.id == hand.group_id)) or "ILS"
 
 
@@ -289,8 +290,8 @@ def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
             ).all()
         )
 
-    # Per-hand currency: a personal folder mixes ILS-personal hands with group
-    # hands that may use another currency, so resolve each group's.
+    # Per-hand currency: a personal folder mixes a user's own hands (their
+    # preferred currency) with group hands that may use another currency.
     group_ids = {h.group_id for h in hands if h.group_id is not None}
     group_currencies: dict[uuid.UUID, str] = {}
     if group_ids:
@@ -299,12 +300,22 @@ def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
                 select(Group.id, Group.currency).where(Group.id.in_(group_ids))
             ).all()
         )
+    personal_user_ids = {h.logged_by for h in hands if h.group_id is None}
+    user_currencies: dict[uuid.UUID, str] = {}
+    if personal_user_ids:
+        user_currencies = dict(
+            db.execute(
+                select(User.id, User.currency).where(User.id.in_(personal_user_ids))
+            ).all()
+        )
 
     def location_for(h: Hand) -> str | None:
         return h.location or (session_locations.get(h.session_id) if h.session_id else None)
 
     def currency_for(h: Hand) -> str:
-        return (group_currencies.get(h.group_id) or "ILS") if h.group_id else "ILS"
+        if h.group_id is not None:
+            return group_currencies.get(h.group_id) or "ILS"
+        return user_currencies.get(h.logged_by) or "ILS"
 
     return [
         HandSummary(

@@ -5,12 +5,14 @@ Every endpoint is scoped to the authenticated user resolved from the API JWT —
 a user can never see or touch another user's entries (not-owner -> 404, so row
 existence isn't leaked). Money is integer minor units.
 """
+import csv
+import io
 import uuid
 from collections import defaultdict
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -28,6 +30,8 @@ from app.schemas import (
     PersonalEntryCreate,
     PersonalEntryOut,
     PersonalEntryUpdate,
+    UserOut,
+    UserUpdate,
 )
 from app.services.bankroll import (
     SOURCE_GROUP,
@@ -222,6 +226,7 @@ def bankroll(
     stats = aggregate(results)
     return BankrollOut(
         range=range,
+        currency=user.currency,
         total_net=stats.total_net,
         sessions_count=stats.sessions_count,
         win_rate=stats.win_rate,
@@ -249,3 +254,63 @@ def bankroll(
             for r in stats.timeline
         ],
     )
+
+
+def _csv_safe(value: str) -> str:
+    """Guard against CSV/formula injection: a cell a spreadsheet would evaluate
+    (leading =, +, -, @, tab, CR) is prefixed with a quote so it stays text."""
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+@router.get("/bankroll/export.csv")
+def export_bankroll_csv(
+    range: Range = "all",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Download the bankroll as a CSV ledger (oldest first, with a running total)."""
+    start = _range_start(range)
+    results = _manual_results(db, user.id, start) + _group_results(db, user.id, start)
+    stats = aggregate(results)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Date", "Location", "Source", "Net", "Running total", "Currency"])
+    running = 0
+    for r in sorted(stats.timeline, key=lambda x: x.played_on):
+        running += r.net
+        writer.writerow(
+            [
+                r.played_on.isoformat(),
+                _csv_safe(r.location),
+                r.source,
+                f"{r.net / 100:.2f}",
+                f"{running / 100:.2f}",
+                _csv_safe(user.currency),
+            ]
+        )
+
+    filename = f"pokernight-bankroll-{range}.csv"
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.patch("", response_model=UserOut)
+def update_profile(
+    body: UserUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    """Update the signed-in user's profile (display name and/or currency)."""
+    if body.display_name is not None:
+        user.display_name = body.display_name
+    if body.currency is not None:
+        user.currency = body.currency.upper()
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user)

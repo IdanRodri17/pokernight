@@ -24,6 +24,13 @@ class UserOut(BaseModel):
     email: EmailStr
     display_name: str
     avatar_url: str | None = None
+    currency: str = "ILS"
+
+
+class UserUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)
+    # Exactly 3 letters (e.g. ILS/USD) — rules out junk and CSV-formula chars.
+    currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
 
 
 class TokenResponse(BaseModel):
@@ -310,6 +317,7 @@ class BankrollTimelineItem(BaseModel):
 
 class BankrollOut(BaseModel):
     range: str  # "all" | "year" | "month"
+    currency: str = "ILS"  # the user's preferred currency, for formatting
     total_net: int  # lifetime net across both sources
     sessions_count: int
     win_rate: float | None = None
