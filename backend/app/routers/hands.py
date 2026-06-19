@@ -236,13 +236,39 @@ def list_hands(
     ).all()
     if not hands:
         return []
+    ids = [h.id for h in hands]
     counts = dict(
         db.execute(
             select(HandPlayer.hand_id, func.count())
-            .where(HandPlayer.hand_id.in_([h.id for h in hands]))
+            .where(HandPlayer.hand_id.in_(ids))
             .group_by(HandPlayer.hand_id)
         ).all()
     )
+    # Winner name(s) per hand (a split pot has several won=True players).
+    winners_by_hand: dict[uuid.UUID, list[str]] = {}
+    for hid, name in db.execute(
+        select(HandPlayer.hand_id, HandPlayer.name).where(
+            HandPlayer.hand_id.in_(ids), HandPlayer.won.is_(True)
+        )
+    ).all():
+        winners_by_hand.setdefault(hid, []).append(name)
+
+    def winner_label(hid: uuid.UUID) -> str | None:
+        names = winners_by_hand.get(hid, [])
+        return "Split pot" if len(names) > 1 else (names[0] if names else None)
+
+    # Where the hand was played (from its session, when linked).
+    session_ids = [h.session_id for h in hands if h.session_id]
+    locations: dict[uuid.UUID, str | None] = {}
+    if session_ids:
+        locations = dict(
+            db.execute(
+                select(GameSession.id, GameSession.location).where(
+                    GameSession.id.in_(session_ids)
+                )
+            ).all()
+        )
+
     return [
         HandSummary(
             id=h.id,
@@ -250,6 +276,8 @@ def list_hands(
             pot=h.pot,
             tags=h.tags,
             winning_hand=h.winning_hand,
+            winner_name=winner_label(h.id),
+            location=locations.get(h.session_id) if h.session_id else None,
             player_count=counts.get(h.id, 0),
             created_at=h.created_at,
         )

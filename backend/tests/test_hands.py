@@ -277,6 +277,35 @@ def test_list_hands_newest_first_with_counts(client):
     assert len(rows) == 2
     assert rows[0]["player_count"] == 2
     assert "bad_beat" in rows[0]["tags"]
+    assert rows[0]["winner_name"] == "Player 1"
+    assert rows[0]["location"] is None  # not linked to a session
+
+
+def test_list_hands_carries_winner_and_session_location(client):
+    tok = _signup(client, "hl2b@x.com", "Host")
+    gid = _group(client, tok)
+    sid = client.post(
+        f"/groups/{gid}/sessions", json={"location": "Idan's place"}, headers=_auth(tok)
+    ).json()["id"]
+    client.post(f"/groups/{gid}/hands", json={**HAND, "session_id": sid}, headers=_auth(tok))
+    rows = client.get(f"/groups/{gid}/hands", headers=_auth(tok)).json()
+    assert rows[0]["location"] == "Idan's place"
+    assert rows[0]["winner_name"] == "Player 1"
+
+
+def test_list_hands_marks_split_pot(client):
+    tok = _signup(client, "hl2c@x.com", "Host")
+    gid = _group(client, tok)
+    split = {
+        **HAND,
+        "players": [
+            {"name": "A", "hole_cards": ["AS", "KS"], "won": True, "hand_description": "Straight"},
+            {"name": "B", "hole_cards": ["AD", "KC"], "won": True, "hand_description": "Straight"},
+        ],
+    }
+    client.post(f"/groups/{gid}/hands", json=split, headers=_auth(tok))
+    rows = client.get(f"/groups/{gid}/hands", headers=_auth(tok)).json()
+    assert rows[0]["winner_name"] == "Split pot"
 
 
 def test_create_hand_linked_to_session(client):

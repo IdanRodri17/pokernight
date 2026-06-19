@@ -430,6 +430,8 @@ class HandSummary(BaseModel):
     board: list[str] = []
     pot: int | None = None
     winning_hand: str | None = None
+    winner_name: str | None = None
+    location: str | None = None
     tags: list[str] = []
     player_count: int
     created_at: datetime
