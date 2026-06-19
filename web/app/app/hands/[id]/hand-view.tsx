@@ -24,6 +24,7 @@ type HandPlayer = {
 type Hand = {
   id: string;
   group_id: string | null; // null for a personal-only hand
+  logged_by: string;
   currency: string;
   board: string[];
   pot: number | null;
@@ -154,6 +155,7 @@ function ShareCard({ handId, token }: { handId: string; token?: string }) {
 export function HandView({ handId }: { handId: string }) {
   const { data } = useSession();
   const token = data?.accessToken;
+  const myId = data?.user?.id;
   const [hand, setHand] = useState<Hand | null>(null);
   const [notFound, setNotFound] = useState(false);
 
@@ -202,7 +204,17 @@ export function HandView({ handId }: { handId: string }) {
 
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold tracking-tight">🃏 Hand</h1>
-        <span className="text-xs text-neutral-500">{hand.created_at.slice(0, 10)}</span>
+        <div className="flex items-center gap-3">
+          {hand.logged_by === myId && (
+            <Link
+              href={`/app/hands/${hand.id}/edit`}
+              className="text-xs text-emerald-400 hover:underline"
+            >
+              ✏️ Edit
+            </Link>
+          )}
+          <span className="text-xs text-neutral-500">{hand.created_at.slice(0, 10)}</span>
+        </div>
       </div>
 
       {/* Winner banner */}

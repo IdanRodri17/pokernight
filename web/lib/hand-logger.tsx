@@ -48,19 +48,29 @@ function replaceAt(arr: string[], i: number, value: string): string[] {
   return arr.map((c, idx) => (idx === i ? value : c));
 }
 
-type Target = { kind: "session"; sessionId: string } | { kind: "personal" };
+type Target =
+  | { kind: "session"; sessionId: string }
+  | { kind: "personal" }
+  | { kind: "edit"; handId: string };
 
 export function HandLogger({ target }: { target: Target }) {
   const { data } = useSession();
   const token = data?.accessToken;
   const router = useRouter();
 
-  const isPersonal = target.kind === "personal";
   const sessionId = target.kind === "session" ? target.sessionId : null;
+  const isEdit = target.kind === "edit";
+  const editHandId = target.kind === "edit" ? target.handId : null;
 
   const [groupId, setGroupId] = useState<string | null>(null);
+  // For an edited hand, whether it belongs to a group (null = personal-only).
+  const [editGroupId, setEditGroupId] = useState<string | null>(null);
+  const isPersonal = target.kind === "personal" || (isEdit && editGroupId === null);
+
   const [notFound, setNotFound] = useState(false);
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [loadError, setLoadError] = useState(""); // edit-mode hand fetch failed
+  // Edit jumps straight to the confirm form once the hand loads.
+  const [phase, setPhase] = useState<Phase>(isEdit ? "loading" : "idle");
   const [error, setError] = useState("");
 
   const [board, setBoard] = useState<string[]>([]);
@@ -90,9 +100,53 @@ export function HandLogger({ target }: { target: Target }) {
     else if (res.status === 404) setNotFound(true);
   }, [token, sessionId]);
 
+  // Edit mode: load the existing hand straight into the confirm form.
+  const loadHand = useCallback(async () => {
+    if (!token || editHandId === null) return;
+    setLoadError("");
+    let res: Response;
+    try {
+      res = await apiFetch(`/hands/${editHandId}`, token);
+    } catch {
+      setLoadError("Couldn't reach the server. Try again.");
+      return;
+    }
+    if (res.status === 404) {
+      setNotFound(true);
+      return;
+    }
+    if (!res.ok) {
+      setLoadError("Couldn't load the hand. Try again.");
+      return;
+    }
+    const h = await res.json();
+    setEditGroupId(h.group_id ?? null);
+    setBoard(h.board ?? []);
+    setPlayers(
+      (h.players ?? []).map((p: Player) => ({
+        name: p.name,
+        hole_cards: p.hole_cards ?? [],
+        won: Boolean(p.won),
+        hand_description: p.hand_description ?? null,
+      })),
+    );
+    setTags(h.tags ?? []);
+    setPot(h.pot != null ? String(h.pot / 100) : "");
+    setNotes(h.notes ?? "");
+    setLocation(h.location ?? "");
+    setSaveToPersonal(Boolean(h.saved_to_personal));
+    setWinningHand(h.winning_hand ?? null);
+    setTie((h.players ?? []).filter((p: Player) => p.won).length > 1);
+    setEvaluatedKey(
+      cardsKey(h.board ?? [], (h.players ?? []).map((p: Player) => ({ hole_cards: p.hole_cards ?? [] }))),
+    );
+    setPhase("confirm");
+  }, [token, editHandId]);
+
   useEffect(() => {
     loadSession();
-  }, [loadSession]);
+    loadHand();
+  }, [loadSession, loadHand]);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -364,37 +418,40 @@ export function HandLogger({ target }: { target: Target }) {
       won: p.won,
       hand_description: p.hand_description,
     }));
-    const res = isPersonal
-      ? await apiFetch(`/me/hands`, token, {
-          method: "POST",
-          body: JSON.stringify({
-            board,
-            players: playersBody,
-            tags,
-            pot: potMinor,
-            notes: notes.trim() || null,
-            winning_hand: winningHand,
-            location: location.trim() || null,
-          }),
-        })
-      : await apiFetch(`/groups/${groupId}/hands`, token, {
-          method: "POST",
-          body: JSON.stringify({
-            board,
-            players: playersBody,
-            tags,
-            pot: potMinor,
-            notes: notes.trim() || null,
-            winning_hand: winningHand,
-            session_id: sessionId,
-            save_to_personal: saveToPersonal,
-          }),
-        });
+    const common = {
+      board,
+      players: playersBody,
+      tags,
+      pot: potMinor,
+      notes: notes.trim() || null,
+      winning_hand: winningHand,
+    };
+    let res: Response;
+    if (isEdit) {
+      res = await apiFetch(`/hands/${editHandId}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...common,
+          location: location.trim() || null,
+          save_to_personal: saveToPersonal,
+        }),
+      });
+    } else if (isPersonal) {
+      res = await apiFetch(`/me/hands`, token, {
+        method: "POST",
+        body: JSON.stringify({ ...common, location: location.trim() || null }),
+      });
+    } else {
+      res = await apiFetch(`/groups/${groupId}/hands`, token, {
+        method: "POST",
+        body: JSON.stringify({ ...common, session_id: sessionId, save_to_personal: saveToPersonal }),
+      });
+    }
     const body = await res.json().catch(() => null);
     if (res.ok) {
-      router.push(`/app/hands/${body.id}`);
+      router.push(`/app/hands/${isEdit ? editHandId : body.id}`);
     } else {
-      setError(apiError(body, "Couldn't save the hand"));
+      setError(apiError(body, isEdit ? "Couldn't save your changes" : "Couldn't save the hand"));
       setPhase("confirm");
     }
   }
@@ -402,7 +459,11 @@ export function HandLogger({ target }: { target: Target }) {
   if (notFound) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">That session doesn&apos;t exist or isn&apos;t yours.</p>
+        <p className="text-neutral-400">
+          {isEdit
+            ? "That hand doesn't exist or isn't yours."
+            : "That session doesn't exist or isn't yours."}
+        </p>
         <Link href="/app" className="text-sm text-emerald-400 hover:underline">
           ← Back to your groups
         </Link>
@@ -410,15 +471,48 @@ export function HandLogger({ target }: { target: Target }) {
     );
   }
 
+  if (isEdit && loadError) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-neutral-400">{loadError}</p>
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => {
+              setPhase("loading");
+              loadHand();
+            }}
+            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400"
+          >
+            Try again
+          </button>
+          <Link
+            href={`/app/hands/${editHandId}`}
+            className="text-sm text-emerald-400 hover:underline"
+          >
+            ← Back to the hand
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
       <Link
-        href={isPersonal ? "/app/me/media" : `/app/sessions/${sessionId}`}
+        href={
+          isEdit
+            ? `/app/hands/${editHandId}`
+            : isPersonal
+              ? "/app/me/media"
+              : `/app/sessions/${sessionId}`
+        }
         className="text-sm text-neutral-500 hover:text-neutral-300"
       >
-        ← {isPersonal ? "My hands" : "Back to session"}
+        ← {isEdit ? "Back to the hand" : isPersonal ? "My hands" : "Back to session"}
       </Link>
-      <h1 className="text-2xl font-bold tracking-tight">📸 Log the hand</h1>
+      <h1 className="text-2xl font-bold tracking-tight">
+        {isEdit ? "✏️ Edit hand" : "📸 Log the hand"}
+      </h1>
 
       {phase === "idle" && (
         <div className="flex flex-col items-center gap-4 py-6">
@@ -444,7 +538,9 @@ export function HandLogger({ target }: { target: Target }) {
         <div className="flex flex-col items-center gap-3 py-10">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-400 border-t-transparent" />
           <p className="text-sm text-neutral-400">
-            Reading the table… the first read can take ~30s while the model wakes up.
+            {isEdit
+              ? "Loading the hand…"
+              : "Reading the table… the first read can take ~30s while the model wakes up."}
           </p>
         </div>
       )}
@@ -621,13 +717,13 @@ export function HandLogger({ target }: { target: Target }) {
               disabled={!canSave || phase === "saving" || (target.kind === "session" && !groupId)}
               className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
             >
-              {phase === "saving" ? "Saving…" : "Save hand"}
+              {phase === "saving" ? "Saving…" : isEdit ? "Save changes" : "Save hand"}
             </button>
             <button
-              onClick={() => setPhase("idle")}
+              onClick={() => (isEdit ? router.push(`/app/hands/${editHandId}`) : setPhase("idle"))}
               className="rounded-lg border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
             >
-              Retake
+              {isEdit ? "Cancel" : "Retake"}
             </button>
           </div>
           {!canSave && (
