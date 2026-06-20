@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
+import { WINNER_SEAT } from "@/lib/felt";
 import { netClass, netLabel } from "@/lib/money";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
 
@@ -99,6 +100,13 @@ export function Leaderboard({
       })
     : [];
 
+  // The chip leader (most up) wears gold wherever they land in the current sort.
+  const top = entries.reduce<LeaderboardEntry | null>(
+    (best, e) => (best === null || e.net_profit > best.net_profit ? e : best),
+    null,
+  );
+  const leaderId = top && top.net_profit > 0 ? top.user_id : null;
+
   return (
     <section>
       <div className="mb-2 flex items-center justify-between">
@@ -137,22 +145,32 @@ export function Leaderboard({
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {entries.map((e, i) => (
+          {entries.map((e, i) => {
+            const isLeader = e.user_id === leaderId;
+            return (
             <li key={e.user_id}>
               <Link
                 href={`/app/groups/${groupId}/members/${e.user_id}`}
-                className={`flex items-center justify-between rounded-lg border px-4 py-3 transition hover:border-neutral-700 ${
-                  e.is_me
-                    ? "border-emerald-700/50 bg-emerald-500/5"
-                    : "border-neutral-800 bg-neutral-900/60"
+                className={`flex items-center justify-between rounded-lg px-4 py-3 transition hover:border-neutral-700 ${
+                  isLeader
+                    ? ""
+                    : `border ${
+                        e.is_me
+                          ? "border-emerald-700/50 bg-emerald-500/5"
+                          : "border-neutral-800 bg-neutral-900/60"
+                      }`
                 }`}
+                style={isLeader ? WINNER_SEAT : undefined}
               >
                 <span className="min-w-0">
                   <span className="flex items-center gap-2">
                     <span className="w-4 shrink-0 text-right text-xs text-neutral-500">
                       {i + 1}
                     </span>
-                    <span className="truncate font-medium">{e.display_name}</span>
+                    <span className={`truncate font-medium ${isLeader ? "text-amber-100" : ""}`}>
+                      {e.display_name}
+                    </span>
+                    {isLeader && <span aria-label="chip leader">🏆</span>}
                     {e.is_me && (
                       <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
                         You
@@ -179,7 +197,8 @@ export function Leaderboard({
                 </span>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>

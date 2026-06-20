@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
+import { FELT_SOFT } from "@/lib/felt";
 import { netClass, netLabel } from "@/lib/money";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
 
@@ -111,7 +112,10 @@ export function BankrollDashboard() {
       ) : (
         <>
           {/* Lifetime net */}
-          <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-5 text-center">
+          <div
+            className="rounded-xl border border-emerald-900/30 p-5 text-center"
+            style={{ background: FELT_SOFT }}
+          >
             <div className="flex items-center justify-center">
               <RangeToggle range={range} onChange={setRange} />
             </div>

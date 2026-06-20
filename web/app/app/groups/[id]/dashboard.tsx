@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
+import { FELT_SOFT } from "@/lib/felt";
 
 import { FeedSection } from "./feed-section";
 import { HandsSection } from "./hands-section";
@@ -139,7 +140,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         <h1 className="text-2xl font-bold tracking-tight">{detail.name}</h1>
       )}
 
-      <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
+      <div className="rounded-xl border border-emerald-900/30 p-4" style={{ background: FELT_SOFT }}>
         <p className="text-xs text-neutral-500">Invite code · {detail.currency}</p>
         <div className="mt-1 flex items-center gap-3">
           <span className="font-mono text-xl tracking-[0.3em] text-emerald-300">

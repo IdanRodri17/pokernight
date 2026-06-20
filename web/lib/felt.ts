@@ -7,6 +7,12 @@ export const FELT = "radial-gradient(120% 90% at 50% 18%,#15543e,#0c3b2e 45%,#06
 export const RAIL = "linear-gradient(155deg,#caa258,#7e5a1d 45%,#3c2a0c)";
 export const FELT_INSET = "inset 0 8px 30px rgba(0,0,0,0.5)";
 
+// A subtle felt glow for hero blocks elsewhere in the app (group/bankroll/home
+// headers) — ties them to the table without the full rail. Pair with a faint
+// emerald border. Use as an inline `style` background.
+export const FELT_SOFT =
+  "radial-gradient(130% 130% at 50% 0%, rgba(20,84,62,0.45), rgba(10,10,10,0) 70%), #101312";
+
 // Winner's seat: gold foil rail + soft halo (the others stay muted slate).
 export const WINNER_SEAT = {
   background: "linear-gradient(180deg,rgba(212,160,42,0.14),rgba(212,160,42,0.03))",

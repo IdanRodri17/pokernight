@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import { FELT_SOFT } from "@/lib/felt";
 
 import { Groups } from "./groups";
 import { InstallPrompt } from "../install-prompt";
@@ -20,7 +21,7 @@ export default async function AppHome() {
         <SignOutButton />
       </header>
 
-      <div>
+      <div className="rounded-xl border border-emerald-900/30 p-5" style={{ background: FELT_SOFT }}>
         <h1 className="text-2xl font-bold tracking-tight">🃏 PokerNight</h1>
         <p className="text-sm text-neutral-400">Your home game, organized.</p>
       </div>
