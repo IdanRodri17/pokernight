@@ -1,16 +1,60 @@
 # Deploying PokerNight (production)
 
-PokerNight ships as a single Docker Compose stack behind a Caddy reverse proxy
-that terminates HTTPS and serves everything on one domain:
+Two supported paths:
+
+- **Option A — Render** (managed, recommended for a beta): one `render.yaml`
+  Blueprint provisions the api, web, and Postgres. No server to run.
+- **Option B — Your own VPS** (cheapest, full control): the
+  `docker-compose.prod.yml` + Caddy stack on a single box, one domain, no CORS.
+
+The card detector (PokerVision) is a separate hosted service called over HTTPS —
+nothing to deploy for it either way.
+
+---
+
+## Option A — Render (managed)
+
+Render runs the api and web as separate Docker services with their own URLs, plus
+a managed Postgres. They talk cross-origin (the app already supports CORS).
+
+**Free-tier reality:** services sleep after ~15 min idle (first request after that
+cold-starts in ~30–60s), and the free Postgres is **deleted after 90 days** — fine
+to evaluate, upgrade to paid when you're ready. Hand-card images are rendered from
+the DB on demand, so the ephemeral free disk loses nothing (they re-render).
+
+1. Push this repo to GitHub (done).
+2. In Render: **New → Blueprint**, connect the repo. Render reads `render.yaml`
+   and creates `pokernight-db`, `pokernight-api`, and `pokernight-web`.
+   `API_JWT_SECRET` and `AUTH_SECRET` are generated automatically.
+3. Wait for `pokernight-api` to go live, then copy its URL
+   (e.g. `https://pokernight-api-ab12.onrender.com`).
+4. Set the cross-service URLs (Render dashboard → each service → Environment):
+   - On **pokernight-web**: `NEXT_PUBLIC_API_URL` and `API_INTERNAL_URL` =
+     the **api** URL.
+   - On **pokernight-api**: `CORS_ORIGINS` = the **web** URL
+     (`https://pokernight-web-….onrender.com`).
+5. Redeploy **pokernight-web** with **Manual Deploy → Clear build cache & deploy**
+   (so the api URL gets baked into the browser bundle).
+6. Open the web URL and sign up — you're live. Migrations ran automatically on the
+   api's first boot.
+
+To upgrade later (no more sleeping, persistent Postgres): bump the service/DB
+`plan` in `render.yaml` (or the dashboard). To keep images across restarts then,
+add a paid persistent disk to `pokernight-api` mounted at `/app/media`.
+
+---
+
+## Option B — Your own VPS (Docker Compose)
+
+A single Docker Compose stack behind a Caddy reverse proxy that terminates HTTPS
+and serves everything on one domain:
 
 - `https://your-domain/` → the Next.js web app
 - `https://your-domain/api/*` → the FastAPI backend (the `/api` prefix is stripped)
 
-Because the browser uses one origin, there's no CORS to configure. The card
-detector (PokerVision) is a separate hosted service called over HTTPS — nothing
-to deploy for it.
+Because the browser uses one origin, there's no CORS to configure.
 
-## Prerequisites
+### Prerequisites
 
 1. A Linux server (VPS) with **Docker + Docker Compose** installed and ports
    **80 and 443** open to the internet.
@@ -18,7 +62,7 @@ to deploy for it.
    (e.g. `pokernight.example.com → 203.0.113.10`). Wait for DNS to propagate
    before the first start, or Let's Encrypt can't issue the certificate.
 
-## Steps
+### Steps
 
 ```bash
 # 1. Get the code onto the server
@@ -44,7 +88,7 @@ minute, open `https://your-domain` — sign up and you're live.
 > Migrations run automatically: the API container runs `alembic upgrade head` on
 > every start (see `backend/entrypoint.sh`).
 
-## Operating it
+### Operating it
 
 **Logs**
 ```bash
@@ -70,7 +114,7 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml exec postgres \
 docker compose --env-file .env.prod -f docker-compose.prod.yml down
 ```
 
-## Notes & gotchas
+### Notes & gotchas
 
 - **Secrets are enforced.** In production the API refuses to start with a weak or
   default `API_JWT_SECRET` (< 32 chars or containing "change-me"). Use real

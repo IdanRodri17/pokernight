@@ -4,11 +4,13 @@ set -e
 echo "[entrypoint] applying database migrations..."
 alembic upgrade head
 
+# Bind the platform-provided port when set (Render), else 8000 (compose/dev).
+PORT="${PORT:-8000}"
 # --reload is a dev convenience; production runs without it.
 if [ "$ENVIRONMENT" = "production" ]; then
-  echo "[entrypoint] starting API (production) on :8000..."
-  exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+  echo "[entrypoint] starting API (production) on :$PORT..."
+  exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT"
 else
-  echo "[entrypoint] starting API (dev, auto-reload) on :8000..."
-  exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+  echo "[entrypoint] starting API (dev, auto-reload) on :$PORT..."
+  exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --reload
 fi

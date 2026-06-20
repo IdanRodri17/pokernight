@@ -1,0 +1,53 @@
+# Render Blueprint — deploys PokerNight as two Docker web services + managed
+# Postgres. See DEPLOY.md ("Deploy on Render") for the one-time URL wiring.
+#
+# Free tier notes: services sleep after ~15 min idle (cold starts), and the free
+# Postgres is deleted after 90 days. Hand-card images are derived from the DB, so
+# the ephemeral free-tier disk is fine — they just re-render after a restart.
+
+databases:
+  - name: pokernight-db
+    databaseName: pokernight
+    user: pokernight
+    plan: free
+    region: oregon
+
+services:
+  - type: web
+    name: pokernight-api
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pokernight-db
+          property: connectionString
+      - key: API_JWT_SECRET
+        generateValue: true # Render generates a strong 32+ char secret
+      - key: CORS_ORIGINS
+        sync: false # set to the pokernight-web URL after first deploy
+
+  - type: web
+    name: pokernight-web
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./web/Dockerfile.prod
+    dockerContext: ./web
+    envVars:
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: AUTH_TRUST_HOST
+        value: "true"
+      # Both point at the pokernight-api URL. NEXT_PUBLIC_API_URL is also a build
+      # arg (declared ARG in Dockerfile.prod), so changing it rebuilds the web app.
+      - key: NEXT_PUBLIC_API_URL
+        sync: false # https://pokernight-api-XXXX.onrender.com
+      - key: API_INTERNAL_URL
+        sync: false # same pokernight-api URL (server-side auth calls)

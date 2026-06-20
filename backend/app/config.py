@@ -41,6 +41,17 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @model_validator(mode="after")
+    def _normalize_database_url(self) -> "Settings":
+        # Managed hosts (Render/Heroku) hand out postgres:// or postgresql:// URLs;
+        # we use the psycopg 3 driver, so pin the dialect+driver explicitly.
+        url = self.database_url
+        if url.startswith("postgres://"):
+            self.database_url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            self.database_url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return self
+
+    @model_validator(mode="after")
     def _guard_production_config(self) -> "Settings":
         if "*" in self.cors_origins_list:
             raise ValueError('CORS_ORIGINS must list explicit origins, never "*".')
