@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "PokerNight",
     short_name: "PokerNight",
     description:
@@ -10,6 +11,9 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
+    lang: "en",
+    dir: "ltr",
+    categories: ["sports", "social", "utilities"],
     background_color: "#0a0a0a",
     theme_color: "#0a0a0a",
     icons: [
