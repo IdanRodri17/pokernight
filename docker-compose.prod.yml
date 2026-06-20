@@ -1,0 +1,82 @@
+name: pokernight-prod
+
+# Production stack. Run with:
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# Only Caddy is exposed to the internet (80/443); api/web/postgres are internal.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pokernight}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-pokernight}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pokernight} -d ${POSTGRES_DB:-pokernight}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pokernight}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-pokernight}
+      API_JWT_SECRET: ${API_JWT_SECRET:?set a 32+ char API_JWT_SECRET in .env.prod}
+      CORS_ORIGINS: https://${DOMAIN}
+      MEDIA_DIR: /app/media
+    volumes:
+      - media:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile.prod
+      args:
+        # Browser calls the API on the same origin, behind Caddy's /api route.
+        NEXT_PUBLIC_API_URL: https://${DOMAIN}/api
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      AUTH_SECRET: ${AUTH_SECRET:?set a 32+ char AUTH_SECRET in .env.prod}
+      AUTH_URL: https://${DOMAIN}
+      AUTH_TRUST_HOST: "true"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

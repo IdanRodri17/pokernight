@@ -11,6 +11,7 @@ venv/
 # Environment
 .env
 .env.local
+.env.prod
 
 # Stored media (hand-card images) — local dev writes here; Docker uses a volume.
 # Keep this specific: a bare "media/" also matches the web app's media route folders.
