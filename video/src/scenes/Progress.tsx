@@ -55,7 +55,7 @@ export const Progress: React.FC = () => {
         })}
       </div>
 
-      <Caption text="Leaderboards, streaks, head-to-head." delay={150} />
+      <Caption text="Leaderboards, streaks, head-to-head." />
     </Felt>
   );
 };

@@ -39,10 +39,10 @@ const PaymentRow: React.FC<{ from: string; amount: number; o: number }> = ({ fro
 
 export const SettleUp: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, durationInFrames: d } = useVideoConfig();
   const r1 = interpolate(frame, [30, 44], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const r2 = interpolate(frame, [50, 64], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const stamp = spring({ frame: frame - 90, fps, config: { damping: 11 } });
+  const stamp = spring({ frame: frame - Math.round(d * 0.45), fps, config: { damping: 11 } });
 
   return (
     <Felt>
@@ -76,7 +76,7 @@ export const SettleUp: React.FC = () => {
         ✓ Settled
       </div>
 
-      <Caption text="Who pays who — in the fewest payments." delay={150} />
+      <Caption text="Who pays who — in the fewest payments." />
     </Felt>
   );
 };

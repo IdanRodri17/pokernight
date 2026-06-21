@@ -1,19 +1,23 @@
 import React from "react";
-import { interpolate, useCurrentFrame } from "remotion";
+import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { MUTED, WHITE } from "../theme";
 
 // Bottom-anchored caption that fades+rises in. Each scene starts at frame 0.
+// Default timing scales to the scene length, so the same scene works in the
+// full (long) and short (≈30s) cuts without per-scene tuning.
 export const Caption: React.FC<{ text: string; sub?: string; delay?: number }> = ({
   text,
   sub,
-  delay = 0,
+  delay,
 }) => {
   const frame = useCurrentFrame();
-  const opacity = interpolate(frame, [delay, delay + 12], [0, 1], {
+  const { durationInFrames } = useVideoConfig();
+  const start = delay ?? Math.round(durationInFrames * 0.55);
+  const opacity = interpolate(frame, [start, start + 12], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const y = interpolate(frame, [delay, delay + 12], [24, 0], {
+  const y = interpolate(frame, [start, start + 12], [24, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });

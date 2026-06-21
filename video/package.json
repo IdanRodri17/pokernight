@@ -6,6 +6,7 @@
   "scripts": {
     "studio": "remotion studio",
     "render": "remotion render Promo out/pokernight-promo.mp4",
+    "render:short": "remotion render PromoShort out/pokernight-promo-30s.mp4",
     "still": "remotion still Promo out/frame.png"
   },
   "dependencies": {

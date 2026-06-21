@@ -82,7 +82,7 @@ export const Share: React.FC = () => {
         <MiniHandCard />
       </div>
 
-      <Caption text="Save your best hands. Share the brag." delay={150} />
+      <Caption text="Save your best hands. Share the brag." />
     </Felt>
   );
 };

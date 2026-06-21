@@ -49,7 +49,7 @@ export const Bankroll: React.FC = () => {
         <Tile label="Lifetime" value={`+₪${count(1240, 70).toLocaleString()}`} />
       </div>
 
-      <Caption text="Are you a winning player? Now you'll know." delay={150} />
+      <Caption text="Are you a winning player? Now you'll know." />
     </Felt>
   );
 };

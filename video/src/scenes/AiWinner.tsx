@@ -25,9 +25,9 @@ const CardIn: React.FC<{ code: string; w: number; delay: number; frame: number }
 
 export const AiWinner: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, durationInFrames: d } = useVideoConfig();
   const flash = interpolate(frame, [0, 8, 22], [0.85, 0.45, 0], { extrapolateRight: "clamp" });
-  const banner = spring({ frame: frame - 124, fps, config: { damping: 12 } });
+  const banner = spring({ frame: frame - Math.round(d * 0.46), fps, config: { damping: 12 } });
 
   return (
     <Felt>
@@ -78,7 +78,7 @@ export const AiWinner: React.FC = () => {
       </div>
 
       <div style={{ position: "absolute", inset: 0, background: "#ffffff", opacity: flash, pointerEvents: "none" }} />
-      <Caption text="Point your phone — it calls the winner." sub="No debates. No sign-up needed." delay={156} />
+      <Caption text="Point your phone — it calls the winner." sub="No debates. No sign-up needed." />
     </Felt>
   );
 };

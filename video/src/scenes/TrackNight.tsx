@@ -57,7 +57,7 @@ export const TrackNight: React.FC = () => {
         })}
       </div>
 
-      <Caption text="Track every chip in and out." delay={150} />
+      <Caption text="Track every chip in and out." />
     </Felt>
   );
 };
