@@ -127,9 +127,55 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml down
 - **Firewall**: only 80/443 need to be public. Postgres, the API, and the web
   server are reachable only inside the Docker network.
 
-## Mobile app stores (later)
+## Mobile app stores
 
-Once this is live over HTTPS, the PWA can be wrapped for the stores — see the
-plan in the project notes (Google Play via a TWA with PWABuilder/Bubblewrap;
-iOS via PWABuilder or Capacitor). Classify the app as utility/social, not
-gambling (it tracks and settles home games; no real-money wagering).
+The deployed site is already an installable PWA, so wrapping for the stores is a
+thin shell around it. **Classify the app as utility/social, not gambling** — it
+tracks and settles home games; there is no real-money wagering in the app.
+
+Privacy policy URL (both stores require one): `https://<web-domain>/privacy`.
+
+### No-store install (works today, free)
+
+Anyone can install PokerNight without a store:
+- **Android (Chrome):** an "Install PokerNight" button appears on the home screen.
+- **iOS (Safari):** Share → **Add to Home Screen** (we show a hint). Launches
+  full-screen with the app icon.
+
+### Android — Google Play (TWA via PWABuilder)
+
+Needs a Google Play developer account ($25 one-time). You build from any OS.
+
+1. [PWABuilder.com](https://www.pwabuilder.com) → enter the web URL → **Package
+   For Stores → Android → Google Play**. Pick a permanent **Package ID** (e.g.
+   `app.pokernight.twa`). Download the `.aab` + keystore.
+2. Play Console → create app → **Internal testing** → upload the `.aab`; let
+   Google enroll **Play App Signing**.
+3. Copy the **SHA-256** fingerprint (App integrity → App signing).
+4. Host `/.well-known/assetlinks.json` on the web origin with your Package ID +
+   that SHA-256 (put the file in `web/public/.well-known/assetlinks.json` and
+   deploy). This verifies the TWA (removes the URL bar).
+5. Complete the listing (icon, screenshots, feature graphic 1024×500, content
+   rating, Data safety, privacy URL) → roll out.
+
+### iOS — App Store (needs a Mac + Apple Developer account)
+
+Two hard prerequisites:
+- **Apple Developer Program — $99/year** (with its own identity verification).
+- **A Mac with Xcode** (or a cloud Mac / macOS CI like Codemagic). Building,
+  signing, and uploading to App Store Connect is macOS-only — there is no
+  Windows path. PWABuilder *generates* the iOS project from any OS, but the
+  build/upload steps require a Mac.
+
+1. [PWABuilder.com](https://www.pwabuilder.com) → enter the web URL → **Package
+   For Stores → iOS** → download the Xcode project.
+2. On a Mac: open in **Xcode**, set the bundle identifier + your signing team,
+   build.
+3. Upload to **App Store Connect** via Xcode or **Transporter**.
+4. In App Store Connect: create the app, fill the listing (name, subtitle,
+   description, keywords, per-device screenshots), the **App Privacy** data
+   questionnaire, and the **privacy policy URL** → submit for review.
+5. **Watch guideline 4.2 ("minimum functionality").** Apple sometimes rejects
+   thin web wrappers. Our camera/PokerVision capture + full feature set help; if
+   the WKWebView wrapper is rejected, rebuild the shell with **Capacitor** (adds
+   native integration that reviews better) — still a Mac-only build.
