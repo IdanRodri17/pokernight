@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { FELT_SOFT } from "@/lib/felt";
 import { NameForm } from "@/lib/name-form";
+import { CopyButton } from "@/lib/share-buttons";
 import { ErrorNote, ScreenState } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
@@ -35,7 +36,6 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   const { data: detail, error: loadError, mutate } = useApi<Detail>(`/groups/${groupId}`);
   const send = useApiSend();
   const { run, busy, error } = useAction();
-  const [copied, setCopied] = useState(false);
   const [guestName, setGuestName] = useState("");
 
   const me = detail?.members.find((m) => m.user_id === myId);
@@ -64,12 +64,6 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       setGuestName("");
       await mutate();
     });
-  }
-
-  function copyCode() {
-    if (detail) navigator.clipboard?.writeText(detail.invite_code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
   }
 
   if (!detail) {
@@ -109,12 +103,11 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           <span className="font-mono text-xl tracking-[0.3em] text-emerald-300">
             {detail.invite_code}
           </span>
-          <button
-            onClick={copyCode}
+          <CopyButton
+            text={detail.invite_code}
+            label="Copy"
             className="rounded-md border border-neutral-700 px-2 py-1 text-xs text-neutral-300 transition hover:bg-neutral-800"
-          >
-            {copied ? "Copied!" : "Copy"}
-          </button>
+          />
         </div>
         <p className="mt-1 text-xs text-neutral-600">
           Share this so friends can join.

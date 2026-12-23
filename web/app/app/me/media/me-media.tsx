@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 
 import { GalleryHand, HandGalleryGrid } from "@/lib/hand-gallery";
+import { ErrorNote } from "@/lib/states";
 import { useApi } from "@/lib/use-api";
 
 export function MyMedia() {
@@ -32,9 +33,7 @@ export function MyMedia() {
       </p>
 
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error.message}
-        </p>
+        <ErrorNote>{error.message}</ErrorNote>
       ) : !hands ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : (
