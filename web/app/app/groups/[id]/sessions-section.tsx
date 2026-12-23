@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import { formatMinor } from "@/lib/money";
+import { useApi } from "@/lib/use-api";
 
 type SessionSummary = {
   id: string;
@@ -27,18 +28,8 @@ export function SessionsSection({
   const { data } = useSession();
   const token = data?.accessToken;
   const router = useRouter();
-  const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
+  const { data: sessions, error } = useApi<SessionSummary[]>(`/groups/${groupId}/sessions`);
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/sessions`, token);
-    if (res.ok) setSessions(await res.json());
-  }, [token, groupId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   async function newSession() {
     setCreating(true);
@@ -65,7 +56,11 @@ export function SessionsSection({
           + New session
         </button>
       </div>
-      {sessions === null ? (
+      {error ? (
+        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
+          {error.message}
+        </p>
+      ) : !sessions ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : sessions.length === 0 ? (
         <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">

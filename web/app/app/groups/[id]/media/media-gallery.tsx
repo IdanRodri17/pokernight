@@ -2,48 +2,19 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { GalleryHand, HandGalleryGrid } from "@/lib/hand-gallery";
+import { useApi } from "@/lib/use-api";
 
 type GroupDetail = { name: string; currency: string };
 
 export function MediaGallery({ groupId }: { groupId: string }) {
   const { data } = useSession();
   const token = data?.accessToken;
-  const [group, setGroup] = useState<GroupDetail | null>(null);
-  const [hands, setHands] = useState<GalleryHand[] | null>(null);
-  const [error, setError] = useState("");
-  const [notFound, setNotFound] = useState(false);
+  const { data: group, error: groupError } = useApi<GroupDetail>(`/groups/${groupId}`);
+  const { data: hands, error } = useApi<GalleryHand[]>(`/groups/${groupId}/hands`);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const [gRes, hRes] = await Promise.all([
-      apiFetch(`/groups/${groupId}`, token),
-      apiFetch(`/groups/${groupId}/hands`, token),
-    ]);
-    if (gRes.status === 404) {
-      setNotFound(true);
-      return;
-    }
-    if (gRes.ok) setGroup(await gRes.json());
-    const body = await hRes.json().catch(() => null);
-    if (hRes.ok) {
-      setHands(body);
-      setError("");
-    } else {
-      setHands([]);
-      setError(apiError(body, "Couldn't load the gallery"));
-    }
-  }, [token, groupId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  if (notFound) {
+  if (groupError?.status === 404) {
     return (
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-neutral-400">This group doesn&apos;t exist or you&apos;re not a member.</p>
@@ -67,9 +38,9 @@ export function MediaGallery({ groupId }: { groupId: string }) {
 
       {error ? (
         <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
+          {error.message}
         </p>
-      ) : hands === null ? (
+      ) : !hands ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : (
         <HandGalleryGrid
