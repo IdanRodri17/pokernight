@@ -9,6 +9,7 @@ import { ErrorNote, ScreenState } from "@/lib/states";
 import { ApiError, useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
 
+import { Expenses } from "./expenses";
 import { Settlements } from "./settlements";
 
 type BuyIn = { id: string; amount: number };
@@ -370,6 +371,17 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             ))}
         </section>
       )}
+
+      <Expenses
+        sessionId={sessionId}
+        groupId={session.group_id}
+        currency={cur}
+        myId={myId}
+        players={session.players.length}
+        isOpen={isOpen}
+        isHost={session.is_host}
+        refreshInterval={isOpen ? LIVE_REFRESH_MS : 0}
+      />
 
       {error && <ErrorNote>{error}</ErrorNote>}
 

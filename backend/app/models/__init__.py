@@ -4,6 +4,7 @@ Import every model here so Alembic and the test suite see them on
 ``Base.metadata``.
 """
 from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin  # noqa: F401
+from app.models.expense import Expense  # noqa: F401
 from app.models.feed_event import FeedEvent  # noqa: F401
 from app.models.group import Group, GroupMember  # noqa: F401
 from app.models.hand import Hand, HandPlayer  # noqa: F401

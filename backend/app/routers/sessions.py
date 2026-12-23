@@ -24,7 +24,7 @@ from app.models.session import (
     GameSession,
     SessionPlayer,
 )
-from app.models.settlement import STATUS_PAID, STATUS_PENDING, Settlement
+from app.models.settlement import STATUS_PAID, Settlement
 from app.models.user import User
 from app.schemas import (
     BuyInCreate,
@@ -38,7 +38,7 @@ from app.schemas import (
     SettlementOut,
     SettlementUpdate,
 )
-from app.services.settlement import simplify_debts
+from app.services.settle_up import settle
 
 router = APIRouter(tags=["sessions"])
 
@@ -433,22 +433,7 @@ def close_session(
         note = f"[Closed with override by {user.display_name} (off by {difference})]"
         session.notes = f"{session.notes}\n{note}" if session.notes else note
 
-    nets = [
-        (sp.user_id, sp.cash_out - buy_by_user.get(sp.user_id, 0))
-        for sp in players
-        if sp.cash_out is not None
-        and sp.cash_out - buy_by_user.get(sp.user_id, 0) != 0
-    ]
-    for from_user, to_user, amount in simplify_debts(nets):
-        db.add(
-            Settlement(
-                session_id=session.id,
-                from_user=from_user,
-                to_user=to_user,
-                amount=amount,
-                status=STATUS_PENDING,
-            )
-        )
+    settle(db, session)
     db.commit()
     return _session_out(db, session, user.id)
 
