@@ -248,12 +248,12 @@ function ExpenseForm({
         />
       </div>
 
-      <label className="flex items-center gap-3 text-sm">
-        <span className="w-20 shrink-0 text-neutral-500">Paid by</span>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-neutral-500">Paid by</span>
         <select
           value={paidBy || (myId ?? "")}
           onChange={(e) => setPaidBy(e.target.value)}
-          className={`${INPUT} flex-1`}
+          className={INPUT}
         >
           {group.members.map((m) => (
             <option key={m.user_id} value={m.user_id}>
@@ -263,11 +263,11 @@ function ExpenseForm({
         </select>
       </label>
 
-      <div className="flex items-center gap-3 text-sm">
-        <span className="w-20 shrink-0 text-neutral-500">Split</span>
-        <div className="grid flex-1 grid-cols-2 gap-2">
+      <div className="flex flex-col gap-1">
+        <span className="text-xs text-neutral-500">Split between</span>
+        <div className="grid grid-cols-2 gap-2">
           <Choice on={everyone} onClick={() => setEveryone(true)}>
-            Everyone playing
+            All players
           </Choice>
           <Choice on={!everyone} onClick={() => setEveryone(false)}>
             Some of us
