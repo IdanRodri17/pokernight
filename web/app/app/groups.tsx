@@ -14,6 +14,9 @@ type Group = {
   role: string | null;
 };
 
+/** The invite code, also when someone pastes the whole link. */
+const codeFrom = (text: string) => text.trim().split("/").at(-1)!.slice(0, 16).toUpperCase();
+
 export function Groups() {
   const { data: groups, error: loadError, mutate } = useApi<Group[]>("/groups");
   const send = useApiSend();
@@ -94,9 +97,8 @@ export function Groups() {
       <form onSubmit={joinGroup} className="flex gap-2">
         <input
           value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="Join with invite code"
-          maxLength={16}
+          onChange={(e) => setCode(codeFrom(e.target.value))}
+          placeholder="Invite code or link"
           className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm uppercase tracking-wider outline-none focus:border-neutral-600"
         />
         <button

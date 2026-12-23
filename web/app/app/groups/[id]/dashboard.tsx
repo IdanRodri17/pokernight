@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { FELT_SOFT } from "@/lib/felt";
 import { NameForm } from "@/lib/name-form";
 import { ErrorNote, ScreenState } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
@@ -11,6 +10,7 @@ import { useUserId } from "@/lib/use-user-id";
 
 import { FeedSection } from "./feed-section";
 import { HandsSection } from "./hands-section";
+import { InviteCard } from "./invite-card";
 import { Leaderboard } from "./leaderboard";
 import { SessionsSection } from "./sessions-section";
 
@@ -35,7 +35,6 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   const { data: detail, error: loadError, mutate } = useApi<Detail>(`/groups/${groupId}`);
   const send = useApiSend();
   const { run, busy, error } = useAction();
-  const [copied, setCopied] = useState(false);
   const [guestName, setGuestName] = useState("");
 
   const me = detail?.members.find((m) => m.user_id === myId);
@@ -64,12 +63,6 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       setGuestName("");
       await mutate();
     });
-  }
-
-  function copyCode() {
-    if (detail) navigator.clipboard?.writeText(detail.invite_code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
   }
 
   if (!detail) {
@@ -103,23 +96,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <div className="rounded-xl border border-emerald-900/30 p-4" style={{ background: FELT_SOFT }}>
-        <p className="text-xs text-neutral-500">Invite code · {detail.currency}</p>
-        <div className="mt-1 flex items-center gap-3">
-          <span className="font-mono text-xl tracking-[0.3em] text-emerald-300">
-            {detail.invite_code}
-          </span>
-          <button
-            onClick={copyCode}
-            className="rounded-md border border-neutral-700 px-2 py-1 text-xs text-neutral-300 transition hover:bg-neutral-800"
-          >
-            {copied ? "Copied!" : "Copy"}
-          </button>
-        </div>
-        <p className="mt-1 text-xs text-neutral-600">
-          Share this so friends can join.
-        </p>
-      </div>
+      <InviteCard group={detail} isHost={isHost} onReplaced={() => mutate()} />
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-neutral-400">

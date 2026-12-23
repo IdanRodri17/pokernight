@@ -1,6 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
+
+import { linkPreview } from "@/lib/link-preview";
 
 import { ApiStatus } from "./api-status";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await connection(); // the site's address is only known once it runs, not at build time
+  return linkPreview(
+    "PokerNight",
+    "Run your home poker night: settle up in seconds and keep the lifetime bragging rights.",
+  );
+}
 
 export default function Home() {
   return (

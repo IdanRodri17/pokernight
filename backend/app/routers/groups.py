@@ -214,6 +214,22 @@ def update_group(
     return _detail(db, group)
 
 
+@router.post("/{group_id}/invite-code", response_model=GroupDetail)
+def replace_invite_code(
+    group_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupDetail:
+    """A fresh code. Links and codes shared before stop working, which is also what
+    keeps a removed member from walking back in."""
+    _require_host(db, group_id, user.id)
+    group = db.get(Group, group_id)
+    group.invite_code = _unique_code(db)
+    db.commit()
+    db.refresh(group)
+    return _detail(db, group)
+
+
 @router.delete(
     "/{group_id}/members/{member_user_id}", status_code=status.HTTP_204_NO_CONTENT
 )
