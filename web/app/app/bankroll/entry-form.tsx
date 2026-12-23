@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { today } from "@/lib/dates";
 import { formatMinor, toMinor, toSignedMinor } from "@/lib/money";
 import { ErrorNote, ScreenState } from "@/lib/states";
 import { ApiError, useAction, useApi, useApiSend } from "@/lib/use-api";
@@ -78,7 +79,7 @@ function EntryFields({ entry }: { entry?: Entry }) {
   useEffect(() => {
     // Only the browser knows the player's date, so not while rendering on the server.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPlayedOn((date) => date || new Date().toISOString().slice(0, 10));
+    setPlayedOn((date) => date || today());
   }, []);
 
   const buyInMinor = toMinor(buyIn);

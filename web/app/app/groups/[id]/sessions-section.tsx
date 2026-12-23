@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { today } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
 import { ErrorNote } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
@@ -30,7 +31,9 @@ export function SessionsSection({
 
   function newSession() {
     run(async () => {
-      const session = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {});
+      const session = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {
+        played_on: today(),
+      });
       router.push(`/app/sessions/${session.id}`);
     });
   }
