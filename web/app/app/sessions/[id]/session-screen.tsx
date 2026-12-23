@@ -497,7 +497,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       <p className="text-center text-xs text-neutral-600">
         {isOpen
           ? "Closing the night runs the balance check, then computes who pays whom."
-          : "Results will roll into the leaderboard (next step)."}
+          : "These results count on the group leaderboard."}
       </p>
     </main>
   );

@@ -102,14 +102,16 @@ export function Settlements({
               }`}
             >
               <div className="flex items-center justify-between">
+                {/* bdi keeps each name on its own side of the arrow. Without it, two
+                    Hebrew names swap places and the arrow points at the payer. */}
                 <span className="text-sm">
-                  <span className={iPay ? "font-semibold text-amber-200" : "font-medium"}>
+                  <bdi className={iPay ? "font-semibold text-amber-200" : "font-medium"}>
                     {iPay ? "You" : s.from_name}
-                  </span>
+                  </bdi>
                   <span className="text-neutral-500"> → </span>
-                  <span className="font-medium">
+                  <bdi className="font-medium">
                     {s.to_user_id === myId ? "you" : s.to_name}
-                  </span>
+                  </bdi>
                 </span>
                 <span className="font-semibold">{formatMinor(s.amount, currency)}</span>
               </div>
