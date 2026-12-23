@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { apiError } from "@/lib/api-error";
 import { CardEditor } from "@/lib/card-editor";
+import { readPhoto } from "@/lib/read-photo";
+import { apiRequest, errorMessage } from "@/lib/use-api";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const MAX_BYTES = 10 * 1024 * 1024;
 
 type Player = {
@@ -66,32 +66,11 @@ export default function WinnerPage() {
     }
     setPhase("loading");
     setError(null);
-    const fd = new FormData();
-    fd.append("file", file);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 100_000);
     try {
-      const res = await fetch(`${API_URL}/public/winner`, {
-        method: "POST",
-        body: fd,
-        signal: ctrl.signal,
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(apiError(d, `Server error (${res.status})`));
-      }
-      applyResult(await res.json());
+      applyResult(await readPhoto("/public/winner", undefined, file));
     } catch (err) {
-      const msg =
-        err instanceof DOMException && err.name === "AbortError"
-          ? "That took too long — the card reader may be waking up. Try again."
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong";
-      setError(msg);
+      setError(errorMessage(err));
       setPhase("error");
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -106,22 +85,18 @@ export default function WinnerPage() {
     setReevaluating(true);
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/public/evaluate-winner`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          player1_cards: p1,
-          community_cards: community,
-          player2_cards: p2,
+      setResult(
+        await apiRequest("/public/evaluate-winner", undefined, {
+          method: "POST",
+          body: JSON.stringify({
+            player1_cards: p1,
+            community_cards: community,
+            player2_cards: p2,
+          }),
         }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(apiError(d, `Server error (${res.status})`));
-      }
-      setResult(await res.json());
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Re-evaluation failed");
+      setError(errorMessage(err));
     } finally {
       setReevaluating(false);
     }

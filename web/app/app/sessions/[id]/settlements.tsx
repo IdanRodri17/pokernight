@@ -1,10 +1,11 @@
 "use client";
 
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { apiFetch } from "@/lib/api";
 import { formatMinor } from "@/lib/money";
+import { ErrorNote } from "@/lib/states";
+import { useAction, useApi, useApiSend } from "@/lib/use-api";
+import { useUserId } from "@/lib/use-user-id";
 
 type Settlement = {
   id: string;
@@ -26,35 +27,24 @@ export function Settlements({
   currency: string;
   isHost: boolean;
 }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const myId = data?.user?.id;
-  const [settlements, setSettlements] = useState<Settlement[] | null>(null);
+  const myId = useUserId();
+  const {
+    data: settlements,
+    error: loadError,
+    mutate,
+  } = useApi<Settlement[]>(`/sessions/${sessionId}/settlements`);
+  const send = useApiSend();
+  const { run, busy, error } = useAction();
   const [openSettle, setOpenSettle] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/sessions/${sessionId}/settlements`, token);
-    if (res.ok) setSettlements(await res.json());
-  }, [token, sessionId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function toggle(s: Settlement) {
-    const next = s.status === "paid" ? "pending" : "paid";
-    const res = await apiFetch(`/settlements/${s.id}`, token, {
-      method: "PATCH",
-      body: JSON.stringify({ status: next }),
+  function toggle(s: Settlement) {
+    run(async () => {
+      await send("PATCH", `/settlements/${s.id}`, {
+        status: s.status === "paid" ? "pending" : "paid",
+      });
+      await mutate();
     });
-    if (res.ok) {
-      const updated: Settlement = await res.json();
-      setSettlements((prev) =>
-        prev ? prev.map((x) => (x.id === updated.id ? updated : x)) : null,
-      );
-    }
   }
 
   function canEdit(s: Settlement) {
@@ -67,7 +57,8 @@ export function Settlements({
     setTimeout(() => setCopied(null), 1500);
   }
 
-  if (!settlements) return null;
+  if (loadError) return <ErrorNote>{loadError.message}</ErrorNote>;
+  if (!settlements) return <p className="text-sm text-neutral-600">Loading…</p>;
 
   if (settlements.length === 0) {
     return (
@@ -87,6 +78,7 @@ export function Settlements({
       <h2 className="text-sm font-semibold text-neutral-400">
         Settle up{pending === 0 ? " — all paid ✓" : ` (${pending} pending)`}
       </h2>
+      {error && <ErrorNote>{error}</ErrorNote>}
       <ul className="flex flex-col gap-2">
         {settlements.map((s) => {
           const iPay = s.from_user_id === myId;
@@ -128,7 +120,8 @@ export function Settlements({
                 {canEdit(s) ? (
                   <button
                     onClick={() => toggle(s)}
-                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                    disabled={busy}
+                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
                       paid
                         ? "border-neutral-700 text-neutral-400 hover:bg-neutral-900"
                         : "border-emerald-600/50 text-emerald-300 hover:bg-emerald-500/10"

@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { apiFetch } from "@/lib/api";
 import { formatMinor, toMinor } from "@/lib/money";
+import { NameForm } from "@/lib/name-form";
+import { ErrorNote, ScreenState } from "@/lib/states";
+import { ApiError, useAction, useApi, useApiSend } from "@/lib/use-api";
+import { useUserId } from "@/lib/use-user-id";
 
 import { Settlements } from "./settlements";
 
@@ -54,145 +56,83 @@ type CloseBlock = {
   }[];
 };
 
+/** While a night is open several phones edit it, so keep checking for changes. */
+const LIVE_REFRESH_MS = 10_000;
+
+/** Why the night can't close yet, if that is what the API answered. */
+function closeBlockFrom(err: unknown): CloseBlock | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const detail = (err.body as { detail?: unknown } | null)?.detail;
+  return detail && typeof detail === "object" ? (detail as CloseBlock) : null;
+}
+
 export function SessionScreen({ sessionId }: { sessionId: string }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const myId = data?.user?.id;
-  const [session, setSession] = useState<SessionData | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [titleInput, setTitleInput] = useState("");
+  const myId = useUserId();
+  const {
+    data: session,
+    error: loadError,
+    mutate,
+  } = useApi<SessionData>(`/sessions/${sessionId}`, {
+    refreshInterval: (latest) => (latest?.status === "open" ? LIVE_REFRESH_MS : 0),
+  });
+  // Host needs the roster (incl. guests) to report on their behalf.
+  const { data: group } = useApi<{ members: RosterMember[] }>(
+    session?.is_host ? `/groups/${session.group_id}` : null,
+  );
+  const send = useApiSend();
+  const { run, busy, error } = useAction();
   const [rebuy, setRebuy] = useState("");
   const [cashout, setCashout] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [closing, setClosing] = useState(false);
   const [closeBlock, setCloseBlock] = useState<CloseBlock | null>(null);
-  const [roster, setRoster] = useState<RosterMember[]>([]);
   const [selectedId, setSelectedId] = useState("");
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/sessions/${sessionId}`, token);
-    if (res.ok) {
-      const d: SessionData = await res.json();
-      setSession(d);
-      setTitleInput(d.title ?? "");
-    } else if (res.status === 404) {
-      setNotFound(true);
-    }
-  }, [token, sessionId]);
+  // Every write answers with the whole session, so show that straight away.
+  const write = async (...request: Parameters<typeof send>) =>
+    mutate(await send<SessionData>(...request), { revalidate: false });
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const reportedUser = !selectedId || selectedId === myId ? {} : { user_id: selectedId };
 
-  // Host needs the roster (incl. guests) to report on their behalf.
-  useEffect(() => {
-    if (!token || !session?.is_host) return;
-    apiFetch(`/groups/${session.group_id}`, token).then(async (res) => {
-      if (res.ok) {
-        const g = await res.json();
-        setRoster(g.members ?? []);
+  function addBuyIn(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = toMinor(rebuy);
+    if (amount === null || amount <= 0) return;
+    run(async () => {
+      await write("POST", `/sessions/${sessionId}/buyins`, { amount, ...reportedUser });
+      setRebuy("");
+    });
+  }
+
+  function saveCashOut(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = toMinor(cashout);
+    if (amount === null) return;
+    run(async () => {
+      await write("PUT", `/sessions/${sessionId}/cashout`, { amount, ...reportedUser });
+      setCashout("");
+    });
+  }
+
+  function closeNight(override: boolean) {
+    run(async () => {
+      try {
+        await write("POST", `/sessions/${sessionId}/close${override ? "?override=true" : ""}`);
+        setCloseBlock(null);
+      } catch (err) {
+        const block = closeBlockFrom(err);
+        if (!block) throw err;
+        setCloseBlock(block);
       }
     });
-  }, [token, session?.is_host, session?.group_id]);
-
-  async function rename(e: React.FormEvent) {
-    e.preventDefault();
-    const t = titleInput.trim();
-    if (!t || t === (session?.title ?? "")) return;
-    const res = await apiFetch(`/sessions/${sessionId}`, token, {
-      method: "PATCH",
-      body: JSON.stringify({ title: t }),
-    });
-    if (res.ok) setSession(await res.json());
   }
 
-  async function addBuyIn(e: React.FormEvent) {
-    e.preventDefault();
-    const minor = toMinor(rebuy);
-    if (minor === null || minor <= 0) return;
-    const forSelf = !selectedId || selectedId === myId;
-    setBusy(true);
-    const res = await apiFetch(`/sessions/${sessionId}/buyins`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        amount: minor,
-        ...(forSelf ? {} : { user_id: selectedId }),
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setSession(await res.json());
-      setRebuy("");
-    }
-  }
-
-  async function saveCashOut(e: React.FormEvent) {
-    e.preventDefault();
-    const minor = toMinor(cashout);
-    if (minor === null) return;
-    const forSelf = !selectedId || selectedId === myId;
-    setBusy(true);
-    const res = await apiFetch(`/sessions/${sessionId}/cashout`, token, {
-      method: "PUT",
-      body: JSON.stringify({
-        amount: minor,
-        ...(forSelf ? {} : { user_id: selectedId }),
-      }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      setSession(await res.json());
-      setCashout("");
-    }
-  }
-
-  async function removeBuyIn(id: string) {
-    const res = await apiFetch(`/buyins/${id}`, token, { method: "DELETE" });
-    if (res.ok) setSession(await res.json());
-  }
-
-  async function confirmMine() {
-    setBusy(true);
-    const res = await apiFetch(`/sessions/${sessionId}/confirm`, token, { method: "POST" });
-    setBusy(false);
-    if (res.ok) setSession(await res.json());
-  }
-
-  async function closeNight(override: boolean) {
-    setClosing(true);
-    const res = await apiFetch(
-      `/sessions/${sessionId}/close${override ? "?override=true" : ""}`,
-      token,
-      { method: "POST" },
-    );
-    setClosing(false);
-    if (res.ok) {
-      setSession(await res.json());
-      setCloseBlock(null);
-    } else if (res.status === 409) {
-      const body = await res.json().catch(() => null);
-      if (body?.detail && typeof body.detail === "object") setCloseBlock(body.detail);
-    }
-  }
-
-  if (notFound) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">
-          Session not found, or you&apos;re not a member.
-        </p>
-        <Link href="/app" className="text-sm text-emerald-400 hover:underline">
-          ← Your groups
-        </Link>
-      </main>
-    );
-  }
   if (!session) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
-        <p className="text-sm text-neutral-600">Loading…</p>
-      </main>
+      <ScreenState
+        error={loadError}
+        missing="Session not found, or you're not a member."
+        back={{ href: "/app", label: "Your groups" }}
+        onRetry={() => mutate()}
+      />
     );
   }
 
@@ -203,7 +143,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const reportFor = selectedId || myId || "";
   const reportTarget = session.players.find((p) => p.user_id === reportFor);
   const reportSelf = reportFor === myId;
-  const guests = roster.filter((m) => m.is_guest);
+  const guests = group?.members.filter((m) => m.is_guest) ?? [];
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-6 py-8">
@@ -215,21 +155,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       </Link>
 
       {session.can_rename ? (
-        <form onSubmit={rename} className="flex gap-2">
-          <input
-            value={titleInput}
-            onChange={(e) => setTitleInput(e.target.value)}
-            placeholder="Session name"
-            maxLength={120}
-            className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-lg font-bold outline-none focus:border-neutral-600"
-          />
-          <button
-            type="submit"
-            className="rounded-lg border border-neutral-700 px-3 text-sm text-neutral-300 transition hover:bg-neutral-900"
-          >
-            Save
-          </button>
-        </form>
+        <NameForm
+          key={session.title}
+          value={session.title ?? ""}
+          placeholder="Session name"
+          maxLength={120}
+          onSave={(title) => run(() => write("PATCH", `/sessions/${sessionId}`, { title }))}
+        />
       ) : (
         <h1 className="text-xl font-bold tracking-tight">
           {session.title || `Session · ${session.played_on}`}
@@ -351,9 +283,9 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               <select
                 value={reportFor}
                 onChange={(e) => setSelectedId(e.target.value)}
-                className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-sm outline-none focus:border-neutral-600"
+                className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-sm outline-none focus:border-neutral-600"
               >
-                <option value={myId}>You</option>
+                <option value={myId ?? ""}>You</option>
                 {guests.map((g) => (
                   <option key={g.user_id} value={g.user_id}>
                     {g.display_name} (guest)
@@ -371,7 +303,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               value={rebuy}
               onChange={(e) => setRebuy(e.target.value)}
               placeholder={reportTarget ? "Rebuy amount" : "Buy-in amount"}
-              className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+              className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
             />
             <button
               type="submit"
@@ -391,7 +323,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                 >
                   {formatMinor(b.amount, cur)}
                   <button
-                    onClick={() => removeBuyIn(b.id)}
+                    onClick={() => run(() => write("DELETE", `/buyins/${b.id}`))}
                     className="text-neutral-500 transition hover:text-red-400"
                     aria-label="Remove buy-in"
                   >
@@ -412,7 +344,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                   ? `Cash-out (now ${formatMinor(reportTarget.cash_out, cur)})`
                   : "Cash-out amount"
               }
-              className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+              className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
             />
             <button
               type="submit"
@@ -429,7 +361,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               <p className="text-sm text-emerald-300">✓ You&apos;ve confirmed your numbers</p>
             ) : (
               <button
-                onClick={confirmMine}
+                onClick={() => run(() => write("POST", `/sessions/${sessionId}/confirm`))}
                 disabled={busy}
                 className="rounded-lg border border-emerald-600/50 px-4 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-500/10 disabled:opacity-50"
               >
@@ -438,6 +370,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             ))}
         </section>
       )}
+
+      {error && <ErrorNote>{error}</ErrorNote>}
 
       {session.is_host && isOpen && (
         <section>
@@ -469,7 +403,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               <div className="mt-3 flex gap-2">
                 <button
                   onClick={() => closeNight(true)}
-                  disabled={closing}
+                  disabled={busy}
                   className="flex-1 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-amber-400 disabled:opacity-50"
                 >
                   Close anyway
@@ -485,10 +419,10 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           ) : (
             <button
               onClick={() => closeNight(false)}
-              disabled={closing}
+              disabled={busy}
               className="w-full rounded-lg border border-neutral-700 px-4 py-3 text-sm font-semibold text-neutral-200 transition hover:bg-neutral-900 disabled:opacity-50"
             >
-              {closing ? "Closing…" : "Close night"}
+              Close night
             </button>
           )}
         </section>
