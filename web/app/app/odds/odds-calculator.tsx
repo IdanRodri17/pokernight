@@ -15,6 +15,7 @@ import {
 import { FELT, FELT_INSET, RAIL } from "@/lib/felt";
 import { GamePicker, type GameType, holeCardsFor } from "@/lib/games";
 import { maxPlayers, type Odds, oddsPath, percent, type SeatOdds, slotAfter } from "@/lib/odds";
+import { ErrorNote } from "@/lib/states";
 import { useApi } from "@/lib/use-api";
 
 import { PotOdds } from "./pot-odds";
@@ -144,9 +145,7 @@ export function OddsCalculator() {
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error.message}
-        </p>
+        <ErrorNote>{error.message}</ErrorNote>
       ) : (
         <p className="text-center text-xs text-neutral-500" aria-live="polite">
           {odds ? howSure(odds) : path ? "Working it out…" : whatIsMissing(table)}
