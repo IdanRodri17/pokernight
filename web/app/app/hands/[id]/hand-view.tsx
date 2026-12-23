@@ -10,6 +10,8 @@ import { FELT, FELT_INSET, FOIL, FOIL_SHEEN, RAIL, WINNER_SEAT } from "@/lib/fel
 import { formatMinor } from "@/lib/money";
 import { useCardImage } from "@/lib/use-card-image";
 
+import { type BadBeat, StreetOdds, type StreetEquity } from "./street-odds";
+
 const TAG_LABELS: Record<string, string> = {
   bad_beat: "Bad beat",
   hero_call: "Hero call",
@@ -21,6 +23,7 @@ type HandPlayer = {
   hole_cards: string[];
   won: boolean;
   hand_description: string | null;
+  equity_by_street: StreetEquity | null; // null when it couldn't be worked out
 };
 type Hand = {
   id: string;
@@ -34,6 +37,7 @@ type Hand = {
   winning_hand: string | null;
   created_at: string;
   players: HandPlayer[];
+  bad_beat: BadBeat | null;
 };
 
 function Seat({ player }: { player: HandPlayer }) {
@@ -267,6 +271,8 @@ export function HandView({ handId }: { handId: string }) {
           ))}
         </div>
       </div>
+
+      <StreetOdds players={hand.players} badBeat={hand.bad_beat} />
 
       <ShareCard handId={handId} token={token} />
 

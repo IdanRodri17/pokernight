@@ -45,6 +45,14 @@ export default async function AppHome() {
       </Link>
 
       <Link
+        href="/app/odds"
+        className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
+      >
+        <span className="font-medium">🎲 Odds calculator</span>
+        <span className="text-xs text-neutral-500">who&apos;s ahead, and by how much →</span>
+      </Link>
+
+      <Link
         href="/app/me/settings"
         className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
       >

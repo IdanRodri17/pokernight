@@ -74,7 +74,7 @@ def render_hand(
     pot: int | None,
     currency: str,
 ) -> bytes:
-    """players: [{name, hole_cards, won, hand_description}]. Returns PNG bytes."""
+    """players: [{name, hole_cards, won, hand_description, note?}]. Returns PNG bytes."""
     rank_f, suit_f = load_font(20), load_font(34)
     title_f, name_f, small_f, label_f = load_font(38), load_font(26), load_font(18), load_font(16)
     cx = W // 2
@@ -111,7 +111,8 @@ def render_hand(
         nonlocal y
         won = bool(p.get("won"))
         has_desc = bool(p.get("hand_description"))
-        block_h = 14 + 30 + CH + (24 if has_desc else 8) + 8
+        note = p.get("note")  # a line under the cards
+        block_h = 14 + 30 + CH + (24 if has_desc or note else 8) + 8
         if won:
             fill_gradient(img, (40, y, W - 40, y + block_h), WIN_TINT_TOP, WIN_TINT_BOTTOM, radius=14)
             draw.rounded_rectangle([40, y, W - 40, y + block_h], radius=14, outline=WIN_OUTLINE, width=2)
@@ -130,6 +131,8 @@ def render_hand(
                 fill=GOLD_SOFT if won else MUTED, anchor="ra",
             )
         _draw_cards(draw, p.get("hole_cards") or [], cx, y + 14 + 30, rank_f, suit_f)
+        if note:
+            draw.text((cx, y + block_h - 17), note, font=small_f, fill=WHITE, anchor="mm")
         y += block_h + 14
 
     if players:

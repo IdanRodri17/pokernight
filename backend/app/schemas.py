@@ -459,6 +459,14 @@ class HandPlayerOut(BaseModel):
     equity_by_street: dict | None = None
 
 
+class BadBeatOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    seat: int  # index into the hand's players
+    street: str  # "flop" | "turn"
+    equity: float  # 0 to 1
+
+
 class HandOut(BaseModel):
     id: uuid.UUID
     group_id: uuid.UUID | None = None  # None for a personal-only hand
@@ -475,6 +483,7 @@ class HandOut(BaseModel):
     photo_url: str | None = None
     created_at: datetime
     players: list[HandPlayerOut] = []
+    bad_beat: BadBeatOut | None = None  # a loser who was far ahead on an earlier street
 
 
 class HandSummary(BaseModel):
@@ -488,6 +497,23 @@ class HandSummary(BaseModel):
     tags: list[str] = []
     player_count: int
     created_at: datetime
+
+
+# --- Odds calculator. Chances are 0 to 1. ---
+
+
+class SeatOddsOut(BaseModel):
+    win: float
+    tie: float
+    equity: float
+    outs: int | None  # only for a losing hand on the flop or turn
+    made: str | None  # the hand so far, once there is a flop
+
+
+class OddsOut(BaseModel):
+    deals: int
+    margin: float  # 0 when exact; otherwise how far off the estimate can be
+    seats: list[SeatOddsOut]  # same order as the hands asked about
 
 
 # --- Feed (Phase 2 foundation) ---
