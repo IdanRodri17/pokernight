@@ -9,7 +9,8 @@ export function apiFetch(
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> | undefined),
   };
-  if (options.body) headers["Content-Type"] = "application/json";
+  // An uploaded file (FormData) gets its own content type from the browser.
+  if (typeof options.body === "string") headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
   return fetch(`${API_URL}${path}`, { ...options, headers });
 }

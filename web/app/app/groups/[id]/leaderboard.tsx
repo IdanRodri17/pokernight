@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { WINNER_SEAT } from "@/lib/felt";
 import { netClass, netLabel } from "@/lib/money";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
+import { ErrorNote } from "@/lib/states";
+import { useApi } from "@/lib/use-api";
 
 export type LeaderboardEntry = {
   user_id: string;
@@ -69,28 +68,12 @@ export function Leaderboard({
   groupId: string;
   currency: string;
 }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
   const [range, setRange] = useState<Range>("all");
   const [sort, setSort] = useState<SortKey>("net_profit");
-  const [board, setBoard] = useState<Board | null>(null);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/leaderboard?range=${range}`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setBoard(body);
-      setError("");
-    } else {
-      setError(apiError(body, "Couldn't load the leaderboard"));
-    }
-  }, [token, groupId, range]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: board, error } = useApi<Board>(
+    `/groups/${groupId}/leaderboard?range=${range}`,
+    { keepPreviousData: true },
+  );
 
   const entries = board
     ? [...board.entries].sort((x, y) => {
@@ -114,7 +97,7 @@ export function Leaderboard({
         <RangeToggle range={range} onChange={setRange} />
       </div>
 
-      {board !== null && board.entries.length > 0 && (
+      {board && board.entries.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1">
           <span className="mr-1 self-center text-[11px] text-neutral-600">Sort by</span>
           {SORTS.map((s) => (
@@ -134,10 +117,8 @@ export function Leaderboard({
       )}
 
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      ) : board === null ? (
+        <ErrorNote>{error.message}</ErrorNote>
+      ) : !board ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : entries.length === 0 ? (
         <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">

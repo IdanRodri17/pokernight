@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { formatMinor, netClass, netLabel } from "@/lib/money";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
+import { ErrorNote, ScreenState } from "@/lib/states";
+import { ApiError, useApi } from "@/lib/use-api";
+import { useUserId } from "@/lib/use-user-id";
 
 import { type LeaderboardEntry, streakText } from "../../leaderboard";
 
@@ -58,49 +58,16 @@ export function MemberStats({
   groupId: string;
   memberId: string;
 }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const myId = data?.user?.id;
-
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const myId = useUserId();
   const [range, setRange] = useState<Range>("all");
-  const [entries, setEntries] = useState<LeaderboardEntry[] | null>(null);
   const [opponentId, setOpponentId] = useState<string>("");
-  const [h2h, setH2h] = useState<HeadToHead | null>(null);
-  const [h2hError, setH2hError] = useState("");
-  const [error, setError] = useState("");
 
-  const loadDetail = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}`, token);
-    if (res.ok) {
-      setDetail(await res.json());
-    } else if (res.status === 404) {
-      setNotFound(true);
-    }
-  }, [token, groupId]);
-
-  const loadBoard = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/leaderboard?range=${range}`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setEntries(body.entries);
-      setError("");
-    } else {
-      setEntries([]); // exit the loading state ([] != null) so the error banner renders
-      setError(apiError(body, "Couldn't load stats"));
-    }
-  }, [token, groupId, range]);
-
-  useEffect(() => {
-    loadDetail();
-  }, [loadDetail]);
-
-  useEffect(() => {
-    loadBoard();
-  }, [loadBoard]);
+  const { data: detail, error: detailError, mutate } = useApi<Detail>(`/groups/${groupId}`);
+  const { data: board, error } = useApi<{ entries: LeaderboardEntry[] }>(
+    `/groups/${groupId}/leaderboard?range=${range}`,
+    { keepPreviousData: true },
+  );
+  const entries = board?.entries;
 
   // Resolve identities from active members AND players with history, so a removed
   // member (present on the leaderboard but not in the active member list) still
@@ -143,48 +110,27 @@ export function MemberStats({
     [opponentId, opponents, myId],
   );
 
-  const loadH2h = useCallback(async () => {
-    if (!token || !selectedOpponentId) return;
-    setH2h(null); // clear stale numbers while refetching for a new opponent/range
-    setH2hError("");
-    const res = await apiFetch(
-      `/groups/${groupId}/headtohead?a=${memberId}&b=${selectedOpponentId}&range=${range}`,
-      token,
-    );
-    const body = await res.json().catch(() => null);
-    if (res.ok) setH2h(body);
-    else setH2hError(apiError(body, "Couldn't load head-to-head"));
-  }, [token, groupId, memberId, selectedOpponentId, range]);
+  const { data: h2h, error: h2hError } = useApi<HeadToHead>(
+    selectedOpponentId
+      ? `/groups/${groupId}/headtohead?a=${memberId}&b=${selectedOpponentId}&range=${range}`
+      : null,
+  );
 
-  useEffect(() => {
-    loadH2h();
-  }, [loadH2h]);
-
-  // Genuinely not in the group: both sources loaded and neither knows this id.
-  if (notFound || (detail && entries !== null && !member)) {
+  if (!detail || !member) {
+    // Genuinely not in the group: both sources loaded and neither knows this id.
+    const unknown = detail && entries ? new ApiError("Not in the group", 404) : undefined;
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">This player isn&apos;t in the group.</p>
-        <Link
-          href={`/app/groups/${groupId}`}
-          className="text-sm text-emerald-400 hover:underline"
-        >
-          ← Back to the group
-        </Link>
-      </main>
-    );
-  }
-
-  if (!detail || entries === null || !member) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
-        <p className="text-sm text-neutral-600">Loading…</p>
-      </main>
+      <ScreenState
+        error={detailError ?? unknown}
+        missing="This player isn't in the group."
+        back={{ href: `/app/groups/${groupId}`, label: "Back to the group" }}
+        onRetry={() => mutate()}
+      />
     );
   }
 
   const cur = detail.currency;
-  const stat = entries.find((e) => e.user_id === memberId);
+  const stat = entries?.find((e) => e.user_id === memberId);
   const isMe = member.user_id === myId;
   const subjectName = isMe ? "You" : member.display_name;
 
@@ -213,11 +159,7 @@ export function MemberStats({
         <RangeToggle range={range} onChange={setRange} />
       </div>
 
-      {error && (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote>{error.message}</ErrorNote>}
 
       {/* Headline net */}
       <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4 text-center">
@@ -284,10 +226,8 @@ export function MemberStats({
             No one else in the group yet.
           </p>
         ) : h2hError ? (
-          <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-            {h2hError}
-          </p>
-        ) : h2h === null ? (
+          <ErrorNote>{h2hError.message}</ErrorNote>
+        ) : !h2h ? (
           <p className="text-sm text-neutral-600">Loading…</p>
         ) : (
           <div className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">

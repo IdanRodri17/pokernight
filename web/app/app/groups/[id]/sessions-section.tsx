@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useState } from "react";
 
-import { apiFetch } from "@/lib/api";
 import { formatMinor } from "@/lib/money";
-import { useApi } from "@/lib/use-api";
+import { ErrorNote } from "@/lib/states";
+import { useAction, useApi, useApiSend } from "@/lib/use-api";
 
 type SessionSummary = {
   id: string;
@@ -25,23 +23,16 @@ export function SessionsSection({
   groupId: string;
   currency: string;
 }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
   const router = useRouter();
   const { data: sessions, error } = useApi<SessionSummary[]>(`/groups/${groupId}/sessions`);
-  const [creating, setCreating] = useState(false);
+  const send = useApiSend();
+  const { run, busy, error: createError } = useAction();
 
-  async function newSession() {
-    setCreating(true);
-    const res = await apiFetch(`/groups/${groupId}/sessions`, token, {
-      method: "POST",
-      body: JSON.stringify({}),
+  function newSession() {
+    run(async () => {
+      const session = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {});
+      router.push(`/app/sessions/${session.id}`);
     });
-    setCreating(false);
-    if (res.ok) {
-      const s = await res.json();
-      router.push(`/app/sessions/${s.id}`);
-    }
   }
 
   return (
@@ -50,16 +41,19 @@ export function SessionsSection({
         <h2 className="text-sm font-semibold text-neutral-400">Sessions</h2>
         <button
           onClick={newSession}
-          disabled={creating}
+          disabled={busy}
           className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
         >
           + New session
         </button>
       </div>
+      {createError && (
+        <div className="mb-2">
+          <ErrorNote>{createError}</ErrorNote>
+        </div>
+      )}
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error.message}
-        </p>
+        <ErrorNote>{error.message}</ErrorNote>
       ) : !sessions ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : sessions.length === 0 ? (

@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { formatMinor, toMinor, toSignedMinor } from "@/lib/money";
+import { ErrorNote, ScreenState } from "@/lib/states";
+import { ApiError, useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useMyCurrency } from "@/lib/use-my-currency";
 
 type Entry = {
@@ -35,66 +34,52 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Add a game, or edit one: with an `entryId` it loads that entry first. */
 export function EntryForm({ entryId }: { entryId?: string }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
+  const { data: entries, error, mutate } = useApi<Entry[]>(entryId ? "/me/entries" : null);
+  const entry = entries?.find((e) => e.id === entryId);
+
+  if (entryId && !entry) {
+    return (
+      <ScreenState
+        error={error ?? (entries && new ApiError("No such entry", 404))}
+        missing="That entry doesn't exist or isn't yours."
+        back={{ href: "/app/bankroll", label: "Back to My Bankroll" }}
+        onRetry={() => mutate()}
+      />
+    );
+  }
+  // The key restarts the form if a newer version arrives after a cached one.
+  return <EntryFields key={JSON.stringify(entry)} entry={entry} />;
+}
+
+const major = (minor: number | null | undefined) => (minor == null ? "" : String(minor / 100));
+
+function EntryFields({ entry }: { entry?: Entry }) {
   const router = useRouter();
   const cur = useMyCurrency();
-  const editing = Boolean(entryId);
+  const send = useApiSend();
+  const { run, busy, error: saveError } = useAction();
+  const editing = entry !== undefined;
 
-  const [detailed, setDetailed] = useState(false);
-  const [playedOn, setPlayedOn] = useState("");
-  const [location, setLocation] = useState("");
-  const [net, setNet] = useState("");
-  const [buyIn, setBuyIn] = useState("");
-  const [cashOut, setCashOut] = useState("");
-  const [gameType, setGameType] = useState("");
-  const [stakes, setStakes] = useState("");
-  const [duration, setDuration] = useState("");
-  const [notes, setNotes] = useState("");
+  const [detailed, setDetailed] = useState(entry?.buy_in != null && entry.cash_out !== null);
+  const [playedOn, setPlayedOn] = useState(entry?.played_on ?? "");
+  const [location, setLocation] = useState(entry?.location ?? "");
+  // Filled even for a detailed entry, so switching to Quick keeps the result.
+  const [net, setNet] = useState(major(entry?.net));
+  const [buyIn, setBuyIn] = useState(major(entry?.buy_in));
+  const [cashOut, setCashOut] = useState(major(entry?.cash_out));
+  const [gameType, setGameType] = useState(entry?.game_type ?? "");
+  const [stakes, setStakes] = useState(entry?.stakes ?? "");
+  const [duration, setDuration] = useState(entry?.duration_min?.toString() ?? "");
+  const [notes, setNotes] = useState(entry?.notes ?? "");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(!entryId);
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    if (!entryId) {
-      setPlayedOn((p) => p || new Date().toISOString().slice(0, 10));
-      return;
-    }
-    const res = await apiFetch("/me/entries", token);
-    if (!res.ok) {
-      setLoadFailed(true);
-      setLoaded(true);
-      return;
-    }
-    const rows: Entry[] = await res.json();
-    const e = rows.find((r) => r.id === entryId);
-    if (!e) {
-      setLoadFailed(true);
-      setLoaded(true);
-      return;
-    }
-    setPlayedOn(e.played_on);
-    setLocation(e.location);
-    setGameType(e.game_type ?? "");
-    setStakes(e.stakes ?? "");
-    setDuration(e.duration_min === null ? "" : String(e.duration_min));
-    setNotes(e.notes ?? "");
-    // always seed net so toggling Detailed -> Quick keeps the derived value
-    setNet(String(e.net / 100));
-    if (e.buy_in !== null && e.cash_out !== null) {
-      setDetailed(true);
-      setBuyIn(String(e.buy_in / 100));
-      setCashOut(String(e.cash_out / 100));
-    }
-    setLoaded(true);
-  }, [token, entryId]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    // Only the browser knows the player's date, so not while rendering on the server.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlayedOn((date) => date || new Date().toISOString().slice(0, 10));
+  }, []);
 
   const buyInMinor = toMinor(buyIn);
   const cashOutMinor = toMinor(cashOut);
@@ -103,7 +88,7 @@ export function EntryForm({ entryId }: { entryId?: string }) {
       ? cashOutMinor - buyInMinor
       : null;
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (!playedOn) {
@@ -146,45 +131,18 @@ export function EntryForm({ entryId }: { entryId?: string }) {
       payload.net = n;
     }
 
-    setBusy(true);
-    const res = await apiFetch(editing ? `/me/entries/${entryId}` : "/me/entries", token, {
-      method: editing ? "PATCH" : "POST",
-      body: JSON.stringify(payload),
+    run(async () => {
+      if (entry) await send("PATCH", `/me/entries/${entry.id}`, payload);
+      else await send("POST", "/me/entries", payload);
+      router.push("/app/bankroll");
     });
-    setBusy(false);
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      setError(apiError(body, "Couldn't save the entry"));
-      return;
-    }
-    router.push("/app/bankroll");
   }
 
-  async function remove() {
-    setBusy(true);
-    const res = await apiFetch(`/me/entries/${entryId}`, token, { method: "DELETE" });
-    setBusy(false);
-    if (res.ok) router.push("/app/bankroll");
-    else setError("Couldn't delete the entry.");
-  }
-
-  if (loadFailed) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">That entry doesn&apos;t exist or isn&apos;t yours.</p>
-        <Link href="/app/bankroll" className="text-sm text-emerald-400 hover:underline">
-          ← Back to My Bankroll
-        </Link>
-      </main>
-    );
-  }
-
-  if (!loaded) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
-        <p className="text-sm text-neutral-600">Loading…</p>
-      </main>
-    );
+  function remove(entryId: string) {
+    run(async () => {
+      await send("DELETE", `/me/entries/${entryId}`);
+      router.push("/app/bankroll");
+    });
   }
 
   return (
@@ -328,7 +286,7 @@ export function EntryForm({ entryId }: { entryId?: string }) {
           </Field>
         )}
 
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {(error || saveError) && <ErrorNote>{error || saveError}</ErrorNote>}
 
         <div className="flex gap-2">
           <button
@@ -346,10 +304,10 @@ export function EntryForm({ entryId }: { entryId?: string }) {
           </Link>
         </div>
 
-        {editing && (
+        {entry && (
           <button
             type="button"
-            onClick={remove}
+            onClick={() => remove(entry.id)}
             disabled={busy}
             className="self-center text-sm text-red-400/80 transition hover:text-red-400 disabled:opacity-50"
           >
