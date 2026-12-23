@@ -1,7 +1,7 @@
 """Pydantic request/response schemas."""
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
@@ -493,10 +493,38 @@ class HandSummary(BaseModel):
 # --- Feed (Phase 2 foundation) ---
 
 
-class FeedEventOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+Emoji = Literal["🔥", "👏", "😂", "🤯", "😭", "💸"]
+REACTIONS: tuple[str, ...] = get_args(Emoji)  # shown in this order
 
+
+class ReactionCreate(BaseModel):
+    emoji: Emoji
+
+
+class ReactionOut(BaseModel):
+    emoji: str
+    count: int
+    mine: uuid.UUID | None  # my own reaction, to take it back
+
+
+class FeedEventOut(BaseModel):
     id: uuid.UUID
     type: str  # "hand_logged" | "session_result" | ...
     payload: dict
     created_at: datetime
+    reactions: list[ReactionOut]
+    comments: int  # how many
+
+
+class CommentCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, max_length=500)
+
+
+class CommentOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    text: str
+    created_at: datetime
+    can_delete: bool
