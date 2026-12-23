@@ -29,7 +29,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def create_access_token(user_id: uuid.UUID) -> str:
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     payload = {"sub": str(user_id), "iat": now, "exp": now + TOKEN_TTL}
     return jwt.encode(payload, settings.api_jwt_secret, algorithm=JWT_ALGORITHM)
 

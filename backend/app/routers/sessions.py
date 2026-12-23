@@ -7,7 +7,7 @@ minor units.
 """
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
@@ -428,7 +428,7 @@ def close_session(
         )
 
     session.status = STATUS_CLOSED
-    session.closed_at = datetime.now(timezone.utc)
+    session.closed_at = datetime.now(UTC)
     if override and (unreported or difference != 0):
         note = f"[Closed with override by {user.display_name} (off by {difference})]"
         session.notes = f"{session.notes}\n{note}" if session.notes else note
@@ -509,7 +509,7 @@ def update_settlement(
             detail="Only the payer, payee, or host can update this payment",
         )
     s.status = body.status
-    s.paid_at = datetime.now(timezone.utc) if body.status == STATUS_PAID else None
+    s.paid_at = datetime.now(UTC) if body.status == STATUS_PAID else None
     db.commit()
     names = {
         m.user_id: m.display_name

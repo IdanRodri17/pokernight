@@ -48,5 +48,5 @@ def guest_evaluate(body: GuestEvaluateRequest) -> GuestWinnerResult:
     except pokervision.PokerVisionError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
-        )
+        ) from exc
     return _to_result(data)
