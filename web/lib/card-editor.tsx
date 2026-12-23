@@ -4,7 +4,7 @@
 // Shared by the guest winner flow and the signed-in hand logger.
 
 export const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
-const SUITS = [
+export const SUITS = [
   { v: "S", label: "♠" },
   { v: "H", label: "♥" },
   { v: "D", label: "♦" },
@@ -82,14 +82,21 @@ export function CardChip({ card }: { card: string }) {
   );
 }
 
+/** Card dimensions. Narrow phones get smaller cards, so a full board stays on one
+ *  line; `compact` does the same for five- and six-card Omaha hands. */
+export const cardSize = (compact = false) =>
+  compact
+    ? "h-12 w-8 min-[400px]:h-13 min-[400px]:w-9"
+    : "h-14 w-10 min-[400px]:h-16 min-[400px]:w-12";
+
 // A realistic white playing card: corner ranks + a big centre suit.
-export function PlayingCard({ card }: { card: string }) {
+export function PlayingCard({ card, compact = false }: { card: string; compact?: boolean }) {
   const { rank, suit } = parseCard(card);
   const label = SUITS.find((s) => s.v === suit)?.label ?? "♠";
   const color = suit === "H" || suit === "D" ? "text-red-600" : "text-neutral-900";
   return (
     <span
-      className={`relative inline-flex h-16 w-12 flex-col items-center justify-center rounded-lg border border-neutral-300 bg-white shadow-md ${color}`}
+      className={`relative inline-flex ${cardSize(compact)} flex-col items-center justify-center rounded-lg border border-neutral-300 bg-white shadow-md ${color}`}
     >
       <span className="absolute left-1 top-0.5 text-xs font-bold leading-none">{rank}</span>
       <span className="text-2xl leading-none">{label}</span>
