@@ -265,11 +265,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               the totals balance.
             </div>
           )}
-          <Settlements
-            sessionId={sessionId}
-            currency={cur}
-            isHost={session.is_host}
-          />
+          <Settlements night={session} />
         </>
       )}
 

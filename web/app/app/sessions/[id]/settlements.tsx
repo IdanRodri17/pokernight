@@ -3,10 +3,14 @@
 import { useState } from "react";
 
 import { formatMinor } from "@/lib/money";
-import { CopyButton } from "@/lib/share-buttons";
+import { CopyButton, ShareButton } from "@/lib/share-buttons";
+import { nightSummary, reminder, whatsappUrl } from "@/lib/share-text";
 import { ErrorNote } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
+
+const pagePath = (id: string) => `/app/sessions/${id}`;
+const pageUrl = (id: string) => new URL(pagePath(id), window.location.origin).href;
 
 type Settlement = {
   id: string;
@@ -19,21 +23,26 @@ type Settlement = {
   paid_at: string | null;
 };
 
-export function Settlements({
-  sessionId,
-  currency,
-  isHost,
-}: {
-  sessionId: string;
+type Night = {
+  id: string;
+  title: string | null;
+  played_on: string;
   currency: string;
-  isHost: boolean;
-}) {
+  is_host: boolean;
+  players: { display_name: string; net: number | null }[];
+};
+
+const SEND_BUTTON =
+  "rounded-lg border border-neutral-700 px-4 py-2.5 text-center text-sm font-medium text-neutral-300 transition hover:bg-neutral-900";
+
+export function Settlements({ night }: { night: Night }) {
+  const { currency, is_host: isHost } = night;
   const myId = useUserId();
   const {
     data: settlements,
     error: loadError,
     mutate,
-  } = useApi<Settlement[]>(`/sessions/${sessionId}/settlements`);
+  } = useApi<Settlement[]>(`/sessions/${night.id}/settlements`);
   const send = useApiSend();
   const { run, busy, error } = useAction();
   const [openSettle, setOpenSettle] = useState<string | null>(null);
@@ -66,6 +75,7 @@ export function Settlements({
   }
 
   const pending = settlements.filter((s) => s.status !== "paid").length;
+  const summary = nightSummary(night, settlements);
 
   return (
     <section className="flex flex-col gap-3">
@@ -126,6 +136,16 @@ export function Settlements({
                 ) : (
                   paid && <span className="text-xs text-emerald-400">✓ Paid</span>
                 )}
+                {canEdit(s) && !iPay && !paid && (
+                  <a
+                    href={whatsappUrl(reminder(night, s, s.to_user_id === myId))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:bg-neutral-900"
+                  >
+                    Remind
+                  </a>
+                )}
               </div>
 
               {openSettle === s.id && iPay && !paid && (
@@ -138,14 +158,17 @@ export function Settlements({
                     label="Copy amount"
                     className="rounded border border-neutral-700 px-2 py-1 transition hover:bg-neutral-800"
                   />
-                  <a
-                    href={`https://venmo.com/?txn=pay&amount=${major}&note=PokerNight`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded border border-neutral-700 px-2 py-1 transition hover:bg-neutral-800"
-                  >
-                    Venmo
-                  </a>
+                  {/* Venmo only exists in the US. */}
+                  {currency === "USD" && (
+                    <a
+                      href={`https://venmo.com/?txn=pay&amount=${major}&note=PokerNight`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded border border-neutral-700 px-2 py-1 transition hover:bg-neutral-800"
+                    >
+                      Venmo
+                    </a>
+                  )}
                   <a
                     href="https://www.paypal.com/myaccount/transfer/homepage/pay"
                     target="_blank"
@@ -161,6 +184,22 @@ export function Settlements({
           );
         })}
       </ul>
+      <div className="grid grid-cols-2 gap-2">
+        <a
+          href={whatsappUrl(`${summary}\n\n${pageUrl(night.id)}`)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={SEND_BUTTON}
+        >
+          Send on WhatsApp
+        </a>
+        <ShareButton
+          text={summary}
+          path={pagePath(night.id)}
+          label="Share"
+          className={SEND_BUTTON}
+        />
+      </div>
     </section>
   );
 }
