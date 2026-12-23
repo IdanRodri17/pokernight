@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 
 import { FELT_SOFT } from "@/lib/felt";
+import { CopyButton, ShareButton } from "@/lib/share-buttons";
 import { ErrorNote } from "@/lib/states";
 import { useAction, useApiSend } from "@/lib/use-api";
 
@@ -11,8 +12,6 @@ type Group = { id: string; name: string; invite_code: string; currency: string }
 
 const BUTTON =
   "rounded-lg border border-neutral-700 px-2 py-2.5 text-sm font-medium text-neutral-200 transition hover:border-neutral-600 disabled:opacity-50";
-
-const inviteLink = (code: string) => new URL(`/join/${code}`, window.location.origin).href;
 
 /** How friends get in: a link to send, a QR code to scan at the table, or the code. */
 export function InviteCard({
@@ -26,28 +25,10 @@ export function InviteCard({
 }) {
   const send = useApiSend();
   const { run, busy, error } = useAction();
-  const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
-
-  async function copy() {
-    const link = inviteLink(group.invite_code);
-    if (!navigator.clipboard) {
-      // Browsers only offer the clipboard on https, so not on a home network address.
-      window.prompt("Copy the invite link:", link);
-      return;
-    }
-    await navigator.clipboard.writeText(link);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-
-  function share() {
-    navigator
-      .share({ title: `Join ${group.name} on PokerNight`, url: inviteLink(group.invite_code) })
-      .catch(() => {}); // they closed the share sheet
-  }
+  const path = `/join/${group.invite_code}`;
 
   function replaceCode() {
     run(async () => {
@@ -71,13 +52,14 @@ export function InviteCard({
 
       <div className="flex gap-2 [&>button]:flex-1">
         {canShare && (
-          <button type="button" onClick={share} className={BUTTON}>
-            Share link
-          </button>
+          <ShareButton
+            text={`Join ${group.name} on PokerNight`}
+            path={path}
+            label="Share link"
+            className={BUTTON}
+          />
         )}
-        <button type="button" onClick={() => run(copy)} className={BUTTON}>
-          {copied ? "Copied!" : "Copy link"}
-        </button>
+        <CopyButton path={path} label="Copy link" className={BUTTON} />
         <button
           type="button"
           onClick={() => setShowQr((shown) => !shown)}
@@ -91,7 +73,7 @@ export function InviteCard({
       {showQr && (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-white p-4">
           <QRCodeSVG
-            value={inviteLink(group.invite_code)}
+            value={new URL(path, window.location.origin).href}
             title={`QR code that opens the invite to ${group.name}`}
             className="h-auto w-full max-w-52"
           />

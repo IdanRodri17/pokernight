@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { formatMinor } from "@/lib/money";
+import { CopyButton } from "@/lib/share-buttons";
 import { ErrorNote } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
@@ -36,7 +37,6 @@ export function Settlements({
   const send = useApiSend();
   const { run, busy, error } = useAction();
   const [openSettle, setOpenSettle] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
 
   function toggle(s: Settlement) {
     run(async () => {
@@ -49,12 +49,6 @@ export function Settlements({
 
   function canEdit(s: Settlement) {
     return isHost || s.from_user_id === myId || s.to_user_id === myId;
-  }
-
-  function copyAmount(s: Settlement) {
-    navigator.clipboard?.writeText((s.amount / 100).toFixed(2));
-    setCopied(s.id);
-    setTimeout(() => setCopied(null), 1500);
   }
 
   if (loadError) return <ErrorNote>{loadError.message}</ErrorNote>;
@@ -139,12 +133,11 @@ export function Settlements({
                   <span className="text-neutral-500">
                     Pay {s.to_name} {formatMinor(s.amount, currency)} in your app:
                   </span>
-                  <button
-                    onClick={() => copyAmount(s)}
+                  <CopyButton
+                    text={major}
+                    label="Copy amount"
                     className="rounded border border-neutral-700 px-2 py-1 transition hover:bg-neutral-800"
-                  >
-                    {copied === s.id ? "Copied!" : "Copy amount"}
-                  </button>
+                  />
                   <a
                     href={`https://venmo.com/?txn=pay&amount=${major}&note=PokerNight`}
                     target="_blank"
