@@ -63,14 +63,15 @@ test("change the time and place, then cancel", async ({ page }) => {
   await createGroup(page, "Thursday Night");
   await plan(page, "2099-01-08T20:30", "Dana's place");
   const card = page.getByRole("article");
-  await expect(card).toContainText("Thursday, January 8 at 8:30 PM");
+  // The clock follows the phone's settings, so either form is right.
+  await expect(card).toContainText(/Thursday, January 8 at (20:30|8:30\sPM)/);
   await expect(page.getByRole("button", { name: "Start the night" })).toBeHidden();
 
   await page.getByRole("button", { name: "Change time or place" }).click();
   await page.getByLabel("When").fill("2099-01-09T21:00");
   await page.getByLabel("Where").fill("Omer's place");
   await page.getByRole("button", { name: "Save" }).last().click();
-  await expect(card).toContainText("Friday, January 9 at 9:00 PM");
+  await expect(card).toContainText(/Friday, January 9 at (21:00|9:00\sPM)/);
   await expect(card).toContainText("Omer's place");
 
   await page.getByRole("button", { name: "Cancel game" }).click();
@@ -83,15 +84,19 @@ test("the game goes into a calendar, for members only", async ({ page, browser }
   await createGroup(page, "ליל פוקר");
   await plan(page, "2099-01-08T20:30", "Dana's place");
   await page.getByRole("button", { name: "Add to calendar" }).click();
+  const start = (await page.evaluate(() => new Date("2099-01-08T20:30").toISOString()))
+    .replace(/[-:]|\.\d{3}/g, "");
   await expect(page.getByRole("link", { name: "Google" })).toHaveAttribute(
     "href",
-    /calendar\.google\.com.*dates=20990108T/,
+    new RegExp(`calendar\\.google\\.com.*dates=${start}`),
   );
 
   const path = await page.getByRole("link", { name: "Apple or Outlook" }).getAttribute("href");
   const file = await page.request.get(path!);
   expect(file.headers()["content-type"]).toBe("text/calendar; charset=utf-8");
-  expect(await file.text()).toContain("SUMMARY:Poker: ליל פוקר");
+  const text = await file.text();
+  expect(text).toContain("SUMMARY:Poker: ליל פוקר");
+  expect(text).toContain(`DTSTART:${start}`);
 
   const outsider = await (await browser.newContext()).newPage();
   await signUp(outsider, "Noa");

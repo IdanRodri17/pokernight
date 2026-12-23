@@ -258,7 +258,7 @@ function NightCard({
         (open === "cancel" ? (
           <div className="flex items-center justify-between gap-3 text-sm">
             <span className="text-neutral-400">Cancel this game for everyone?</span>
-            <span className="flex gap-4">
+            <span className="flex shrink-0 gap-4">
               <button
                 type="button"
                 onClick={cancel}
