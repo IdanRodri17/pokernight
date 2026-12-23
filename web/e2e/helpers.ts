@@ -18,3 +18,23 @@ export async function createGroup(page: Page, name: string) {
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByText("Invite code", { exact: false })).toBeVisible();
 }
+
+const API_URL =
+  process.env.E2E_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** Call the API as the signed-in user, to prepare data the test isn't about. */
+export async function callApi<T>(
+  page: Page,
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  data?: unknown,
+): Promise<T> {
+  const session = await (await page.request.get("/api/auth/session")).json();
+  const res = await page.request.fetch(API_URL + path, {
+    method,
+    data,
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+  });
+  expect(res.ok(), `${method} ${path} answered ${res.status()}`).toBeTruthy();
+  return res.status() === 204 ? (undefined as T) : res.json();
+}
