@@ -7,8 +7,19 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
-import { CardEditor, PlayingCard } from "@/lib/card-editor";
+import { PlayingCard } from "@/lib/card-editor";
+import { CardPicker, CardSlots } from "@/lib/card-picker";
+import {
+  BOARD_SIZE,
+  cardsInPlay,
+  nextSlot,
+  placeCard,
+  removeCard,
+  type Slot,
+  type Table,
+} from "@/lib/card-slots";
 import { FELT, FELT_INSET, RAIL, WINNER_SEAT } from "@/lib/felt";
+import { GamePicker, type GameType, holeCardsFor } from "@/lib/games";
 import { toMinor } from "@/lib/money";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -33,9 +44,9 @@ type DetectResult = {
   quality: { ok: boolean; reasons: string[]; cards_detected: number };
 };
 type EvalResult = {
-  winning_hand: string | null;
+  winning_hand: string;
   tie: boolean;
-  players: { name: string | null; hand_description: string | null; won: boolean }[];
+  players: { hand_description: string; won: boolean }[];
 };
 type Player = {
   name: string;
@@ -45,9 +56,16 @@ type Player = {
 };
 type Phase = "idle" | "loading" | "confirm" | "saving";
 
-function replaceAt(arr: string[], i: number, value: string): string[] {
-  return arr.map((c, idx) => (idx === i ? value : c));
-}
+const newPlayer = (seat: number): Player => ({
+  name: `Player ${seat}`,
+  hole_cards: [],
+  won: false,
+  hand_description: null,
+});
+
+/** Identifies one exact deal, to tell whether the shown winner is still right. */
+const dealKey = (game: GameType, board: string[], players: { hole_cards: string[] }[]) =>
+  JSON.stringify([game, board, players.map((p) => p.hole_cards)]);
 
 type Target =
   | { kind: "session"; sessionId: string }
@@ -74,6 +92,7 @@ export function HandLogger({ target }: { target: Target }) {
   const [phase, setPhase] = useState<Phase>(isEdit ? "loading" : "idle");
   const [error, setError] = useState("");
 
+  const [game, setGame] = useState<GameType>("holdem");
   const [board, setBoard] = useState<string[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [tags, setTags] = useState<string[]>([]);
@@ -86,13 +105,11 @@ export function HandLogger({ target }: { target: Target }) {
   const [tie, setTie] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [editingCards, setEditingCards] = useState(false);
+  const [slot, setSlot] = useState<Slot | null>(null); // where the next tapped card goes
   // Signature of the cards at the last winner evaluation; if the current cards
   // differ, the shown winner is stale and we re-check.
   const [evaluatedKey, setEvaluatedKey] = useState<string | null>(null);
   const [winnerNote, setWinnerNote] = useState<string | null>(null);
-
-  const cardsKey = (b: string[], ps: { hole_cards: string[] }[]) =>
-    JSON.stringify([b, ps.map((p) => p.hole_cards)]);
 
   const loadSession = useCallback(async () => {
     if (!token || sessionId === null) return;
@@ -121,7 +138,9 @@ export function HandLogger({ target }: { target: Target }) {
       return;
     }
     const h = await res.json();
+    const loadedGame: GameType = h.game_type ?? "holdem";
     setEditGroupId(h.group_id ?? null);
+    setGame(loadedGame);
     setBoard(h.board ?? []);
     setPlayers(
       (h.players ?? []).map((p: Player) => ({
@@ -139,7 +158,11 @@ export function HandLogger({ target }: { target: Target }) {
     setWinningHand(h.winning_hand ?? null);
     setTie((h.players ?? []).filter((p: Player) => p.won).length > 1);
     setEvaluatedKey(
-      cardsKey(h.board ?? [], (h.players ?? []).map((p: Player) => ({ hole_cards: p.hole_cards ?? [] }))),
+      dealKey(
+        loadedGame,
+        h.board ?? [],
+        (h.players ?? []).map((p: Player) => ({ hole_cards: p.hole_cards ?? [] })),
+      ),
     );
     setPhase("confirm");
   }, [token, editHandId]);
@@ -184,7 +207,11 @@ export function HandLogger({ target }: { target: Target }) {
       setWinningHand(r.winning_hand ?? null);
       setTie(Boolean(r.tie));
       setEvaluatedKey(
-        cardsKey(r.board ?? [], (r.players ?? []).map((p) => ({ hole_cards: p.hole_cards ?? [] }))),
+        dealKey(
+          "holdem", // the photo reader knows no other game
+          r.board ?? [],
+          (r.players ?? []).map((p) => ({ hole_cards: p.hole_cards ?? [] })),
+        ),
       );
       setWinnerNote(null);
       setQuality(r.quality ?? null);
@@ -204,6 +231,44 @@ export function HandLogger({ target }: { target: Target }) {
     }
   }
 
+  // No photo: deal the cards by tapping them.
+  function enterByHand() {
+    setBoard([]);
+    setPlayers([newPlayer(1), newPlayer(2)]);
+    setWinningHand(null);
+    setTie(false);
+    setEvaluatedKey(null);
+    setWinnerNote(null);
+    setQuality(null);
+    setError("");
+    setEditingCards(true);
+    setSlot({ row: 0, index: 0 });
+    setPhase("confirm");
+  }
+
+  const holeCards = holeCardsFor(game);
+  const table: Table = { board, hands: players.map((p) => p.hole_cards) };
+
+  function setTable(next: Table) {
+    setBoard(next.board);
+    setPlayers((prev) => prev.map((p, i) => ({ ...p, hole_cards: next.hands[i] })));
+  }
+
+  function pickCard(card: string) {
+    if (!slot) return;
+    const next = placeCard(table, slot, card);
+    setTable(next);
+    setSlot(nextSlot(next, holeCards, slot.row));
+  }
+
+  function changeGame(next: GameType) {
+    const size = holeCardsFor(next);
+    const hands = table.hands.map((cards) => cards.slice(0, size));
+    setGame(next);
+    setTable({ board, hands });
+    setSlot(nextSlot({ board, hands }, size, 0));
+  }
+
   function setPlayer(i: number, patch: Partial<Player>) {
     setPlayers((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
   }
@@ -218,12 +283,13 @@ export function HandLogger({ target }: { target: Target }) {
     setWinningHand(winners.length === 1 ? winners[0].hand_description ?? null : null);
   }
 
-  // Auto winner is heads-up only (the PokerVision evaluator is 2-handed).
+  // Someone who mucked (no cards entered) can't win, so only shown hands compete.
+  const shown = players.filter((p) => p.hole_cards.length === holeCards);
   const canEvaluate =
-    players.length === 2 &&
-    players.every((p) => p.hole_cards.length === 2) &&
+    shown.length >= 2 &&
+    players.every((p) => p.hole_cards.length === 0 || p.hole_cards.length === holeCards) &&
     board.length >= 3 &&
-    board.length <= 5;
+    board.length <= BOARD_SIZE;
 
   function labelFor(ps: Player[], isTie: boolean): string | null {
     const won = ps.filter((p) => p.won);
@@ -237,11 +303,7 @@ export function HandLogger({ target }: { target: Target }) {
     const prevLabel = labelFor(players, tie);
     const res = await apiFetch("/hands/evaluate", token, {
       method: "POST",
-      body: JSON.stringify({
-        player1_cards: players[0].hole_cards,
-        community_cards: board,
-        player2_cards: players[1].hole_cards,
-      }),
+      body: JSON.stringify({ game_type: game, board, hands: shown.map((p) => p.hole_cards) }),
     });
     const body = await res.json().catch(() => null);
     setEvaluating(false);
@@ -250,15 +312,18 @@ export function HandLogger({ target }: { target: Target }) {
       return;
     }
     const r = body as EvalResult;
-    const next = players.map((p, i) => ({
-      ...p,
-      won: Boolean(r.players[i]?.won),
-      hand_description: r.players[i]?.hand_description ?? p.hand_description,
-    }));
+    const next = players.map((p) => {
+      const seat = r.players[shown.indexOf(p)]; // undefined for someone who mucked
+      return {
+        ...p,
+        won: seat?.won ?? false,
+        hand_description: seat?.hand_description ?? null,
+      };
+    });
     setPlayers(next);
-    setWinningHand(r.winning_hand ?? null);
-    setTie(Boolean(r.tie));
-    setEvaluatedKey(cardsKey(board, players));
+    setWinningHand(r.winning_hand);
+    setTie(r.tie);
+    setEvaluatedKey(dealKey(game, board, players));
     const newLabel = labelFor(next, Boolean(r.tie));
     setWinnerNote(
       prevLabel && newLabel && prevLabel !== newLabel
@@ -269,46 +334,32 @@ export function HandLogger({ target }: { target: Target }) {
 
   // The shown winner is stale if the cards changed since the last evaluation.
   const winnerStale =
-    canEvaluate && evaluatedKey !== null && evaluatedKey !== cardsKey(board, players);
+    canEvaluate && evaluatedKey !== null && evaluatedKey !== dealKey(game, board, players);
 
-  // Finishing card edits re-runs just the winner logic (heads-up).
+  // Finishing card edits re-runs just the winner logic.
   function finishEditing() {
     setEditingCards(false);
-    if (canEvaluate && evaluatedKey !== cardsKey(board, players)) reEvaluate();
+    setSlot(null);
+    if (canEvaluate && evaluatedKey !== dealKey(game, board, players)) reEvaluate();
   }
 
   function renderBoard() {
     return (
       <section className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-neutral-400">Community (3–5)</h2>
-          {editingCards && (
-            <div className="flex gap-2 text-xs">
-              <button
-                onClick={() => setBoard((b) => (b.length < 5 ? [...b, "AS"] : b))}
-                disabled={board.length >= 5}
-                className="text-emerald-400 disabled:opacity-40"
-              >
-                + card
-              </button>
-              <button
-                onClick={() => setBoard((b) => b.slice(0, -1))}
-                disabled={board.length === 0}
-                className="text-neutral-400 disabled:opacity-40"
-              >
-                − card
-              </button>
-            </div>
-          )}
-        </div>
+        <h2 className="mb-2 text-sm font-semibold text-neutral-400">Community (3–5)</h2>
         <div className="flex flex-wrap justify-center gap-2">
-          {board.length === 0 && <span className="text-sm text-neutral-600">—</span>}
-          {board.map((c, i) =>
-            editingCards ? (
-              <CardEditor key={i} card={c} onChange={(v) => setBoard(replaceAt(board, i, v))} />
-            ) : (
-              <PlayingCard key={i} card={c} />
-            ),
+          {editingCards ? (
+            <CardSlots
+              label="Board"
+              cards={board}
+              size={BOARD_SIZE}
+              active={slot?.row === "board" ? slot.index : null}
+              onSelect={(index) => setSlot({ row: "board", index })}
+            />
+          ) : board.length === 0 ? (
+            <span className="text-sm text-neutral-600">—</span>
+          ) : (
+            board.map((c, i) => <PlayingCard key={i} card={c} />)
           )}
         </div>
       </section>
@@ -330,7 +381,7 @@ export function HandLogger({ target }: { target: Target }) {
             value={p.name}
             onChange={(e) => setPlayer(pi, { name: e.target.value })}
             maxLength={80}
-            className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
+            className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-sm outline-none focus:border-neutral-600"
           />
           {p.won && <span aria-label="winner">👑</span>}
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-neutral-300">
@@ -339,50 +390,32 @@ export function HandLogger({ target }: { target: Target }) {
           </label>
           {editingCards && (
             <button
-              onClick={() => setPlayers((arr) => arr.filter((_, idx) => idx !== pi))}
+              onClick={() => {
+                setPlayers((arr) => arr.filter((_, idx) => idx !== pi));
+                setSlot(null);
+              }}
               className="shrink-0 text-xs text-red-400/80 hover:text-red-400"
             >
               Remove
             </button>
           )}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1">
           {editingCards ? (
-            <>
-              {p.hole_cards.map((c, ci) => (
-                <CardEditor
-                  key={ci}
-                  card={c}
-                  onChange={(v) => setPlayer(pi, { hole_cards: replaceAt(p.hole_cards, ci, v) })}
-                />
-              ))}
-              <button
-                onClick={() =>
-                  setPlayer(pi, {
-                    hole_cards: p.hole_cards.length < 2 ? [...p.hole_cards, "AS"] : p.hole_cards,
-                  })
-                }
-                disabled={p.hole_cards.length >= 2}
-                className="text-xs text-emerald-400 disabled:opacity-40"
-              >
-                + card
-              </button>
-              {p.hole_cards.length > 0 && (
-                <button
-                  onClick={() => setPlayer(pi, { hole_cards: p.hole_cards.slice(0, -1) })}
-                  className="text-xs text-neutral-400"
-                >
-                  − card
-                </button>
-              )}
-            </>
+            <CardSlots
+              label={p.name || `Player ${pi + 1}`}
+              cards={p.hole_cards}
+              size={holeCards}
+              active={slot?.row === pi ? slot.index : null}
+              onSelect={(index) => setSlot({ row: pi, index })}
+            />
           ) : (
             <>
               {p.hole_cards.length === 0 && (
                 <span className="text-sm text-neutral-600">hole cards unknown</span>
               )}
               {p.hole_cards.map((c, ci) => (
-                <PlayingCard key={ci} card={c} />
+                <PlayingCard key={ci} card={c} compact={p.hole_cards.length > 4} />
               ))}
             </>
           )}
@@ -396,11 +429,18 @@ export function HandLogger({ target }: { target: Target }) {
 
   const winnerName = labelFor(players, tie);
 
-  const canSave =
-    board.length >= 3 &&
-    board.length <= 5 &&
-    players.length >= 1 &&
-    players.every((p) => p.name.trim().length > 0);
+  // What still has to happen before saving, if anything. Saving mid-check would
+  // store the previous winner with the new cards.
+  const saveHint =
+    board.length < 3 || players.length === 0 || players.some((p) => !p.name.trim())
+      ? "Need a 3–5 card board and at least one named player to save."
+      : editingCards
+        ? "Tap ✓ Done when the cards are right, then save."
+        : evaluating
+          ? "Checking who won…"
+          : winnerStale
+            ? "Re-check the winner before saving."
+            : null;
 
   async function save() {
     if (target.kind === "session" && !groupId) return;
@@ -421,6 +461,7 @@ export function HandLogger({ target }: { target: Target }) {
       hand_description: p.hand_description,
     }));
     const common = {
+      game_type: game,
       board,
       players: playersBody,
       tags,
@@ -518,20 +559,34 @@ export function HandLogger({ target }: { target: Target }) {
 
       {phase === "idle" && (
         <div className="flex flex-col items-center gap-4 py-6">
+          <GamePicker game={game} onChange={setGame} />
           <p className="text-center text-sm text-neutral-400">
-            Snap the table at showdown — we&apos;ll read the board and hole cards, then
-            you confirm.
+            {game === "holdem"
+              ? "Snap the table at showdown — we'll read the board and hole cards, then you confirm."
+              : `Tap in the board and everyone's ${holeCards} cards. The photo reader only knows Hold'em.`}
           </p>
-          <label className="cursor-pointer rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-black transition hover:bg-emerald-400">
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={onFile}
-            />
-            Take / upload a photo
-          </label>
+          {game === "holdem" && (
+            <label className="cursor-pointer rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-black transition hover:bg-emerald-400">
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={onFile}
+              />
+              Take / upload a photo
+            </label>
+          )}
+          <button
+            onClick={enterByHand}
+            className={
+              game === "holdem"
+                ? "rounded-lg border border-neutral-700 px-6 py-3 text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
+                : "rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-black transition hover:bg-emerald-400"
+            }
+          >
+            Enter the cards yourself
+          </button>
           {error && <p className="text-sm text-red-400">{error}</p>}
         </div>
       )}
@@ -582,7 +637,9 @@ export function HandLogger({ target }: { target: Target }) {
               </p>
             ) : (
               <p className="text-sm text-neutral-400">
-                Mark the winner below{canEvaluate ? ", or auto-detect it" : ""}.
+                {editingCards
+                  ? "Tap in the cards and we'll call the winner."
+                  : `Mark the winner below${canEvaluate ? ", or auto-detect it" : ""}.`}
               </p>
             )}
             {winnerNote && !winnerStale && !evaluating && (
@@ -601,7 +658,7 @@ export function HandLogger({ target }: { target: Target }) {
           {/* Fix-cards toggle: real playing cards by default, editors on demand */}
           <div className="flex items-center justify-between">
             <span className="text-xs text-neutral-500">
-              {editingCards ? "Adjust any misread card, then tap Done." : "Detected cards"}
+              {editingCards ? "Tap a card to change it, then Done." : "Cards on the table"}
             </span>
             <button
               onClick={() => (editingCards ? finishEditing() : setEditingCards(true))}
@@ -610,6 +667,7 @@ export function HandLogger({ target }: { target: Target }) {
               {editingCards ? "✓ Done" : "✏️ Fix cards"}
             </button>
           </div>
+          {editingCards && <GamePicker game={game} onChange={changeGame} />}
 
           {/* Felt table under a polished rail; community sits between players */}
           <div className="rounded-3xl p-1.5 shadow-xl" style={{ background: RAIL }}>
@@ -622,24 +680,38 @@ export function HandLogger({ target }: { target: Target }) {
             {players.slice(1).map((_, i) => renderPlayer(i + 1))}
             {editingCards && (
               <button
-                onClick={() =>
-                  setPlayers((p) => [
-                    ...p,
-                    {
-                      name: `Player ${p.length + 1}`,
-                      hole_cards: ["AS", "KS"],
-                      won: false,
-                      hand_description: null,
-                    },
-                  ])
-                }
-                className="self-center text-xs text-emerald-400"
+                onClick={() => {
+                  setPlayers((p) => [...p, newPlayer(p.length + 1)]);
+                  setSlot({ row: players.length, index: 0 });
+                }}
+                className="self-center px-4 py-2 text-xs text-emerald-400"
               >
                 + player
               </button>
             )}
           </div>
           </div>
+
+          {editingCards && slot && (
+            <CardPicker
+              label={
+                slot.row === "board"
+                  ? `Board, card ${slot.index + 1} of ${BOARD_SIZE}`
+                  : `${players[slot.row].name}, card ${slot.index + 1} of ${holeCards}`
+              }
+              used={cardsInPlay(table)}
+              onPick={pickCard}
+              onRemove={
+                slot.index < (slot.row === "board" ? board : table.hands[slot.row]).length
+                  ? () => {
+                      const next = removeCard(table, slot);
+                      setTable(next);
+                      setSlot(nextSlot(next, holeCards, slot.row));
+                    }
+                  : undefined
+              }
+            />
+          )}
 
           {/* Tags */}
           <section>
@@ -721,7 +793,11 @@ export function HandLogger({ target }: { target: Target }) {
           <div className="flex gap-2">
             <button
               onClick={save}
-              disabled={!canSave || phase === "saving" || (target.kind === "session" && !groupId)}
+              disabled={
+                saveHint !== null ||
+                phase === "saving" ||
+                (target.kind === "session" && !groupId)
+              }
               className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
             >
               {phase === "saving" ? "Saving…" : isEdit ? "Save changes" : "Save hand"}
@@ -730,14 +806,10 @@ export function HandLogger({ target }: { target: Target }) {
               onClick={() => (isEdit ? router.push(`/app/hands/${editHandId}`) : setPhase("idle"))}
               className="rounded-lg border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
             >
-              {isEdit ? "Cancel" : "Retake"}
+              {isEdit ? "Cancel" : quality ? "Retake" : "Start over"}
             </button>
           </div>
-          {!canSave && (
-            <p className="text-center text-xs text-neutral-600">
-              Need a 3–5 card board and at least one named player to save.
-            </p>
-          )}
+          {saveHint && <p className="text-center text-xs text-neutral-500">{saveHint}</p>}
         </div>
       )}
     </main>

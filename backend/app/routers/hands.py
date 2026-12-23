@@ -36,7 +36,7 @@ from app.schemas import (
     HandUpdate,
     PersonalHandCreate,
 )
-from app.services import card_image, detection, feed, pokervision
+from app.services import card_image, detection, evaluator, feed
 from app.services.storage import MediaStorage, get_media_storage
 
 router = APIRouter(tags=["hands"])
@@ -83,7 +83,7 @@ def _invalidate_card_image(storage: MediaStorage, hand_id: uuid.UUID) -> None:
 
 
 def _won_flags(analysis: dict):
-    """Per-player 'won' from the detector's/evaluator's called winner."""
+    """Per-player 'won' from the detector's called winner."""
     winner = analysis.get("winner") or {}
     winner_name = winner.get("name")
     tie = bool(analysis.get("tie", False))
@@ -139,26 +139,18 @@ def evaluate_hand(
     body: HandEvaluateRequest,
     user: User = Depends(get_current_user),
 ) -> HandEvaluateResult:
-    """Re-evaluate the winner after the user corrects the cards (heads-up)."""
+    """Decide the winner from the cards the user confirmed."""
     try:
-        data = pokervision.evaluate(
-            body.player1_cards, body.community_cards, body.player2_cards
-        )
-    except pokervision.PokerVisionError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    analysis = data.get("game_analysis") or {}
-    won, winning_hand, tie = _won_flags(analysis)
+        seats = evaluator.showdown(body.hands, body.board, body.game_type)
+    except ValueError as exc:  # a card that doesn't exist, or one dealt twice
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    winners = [s for s in seats if s.won]
     return HandEvaluateResult(
-        winning_hand=winning_hand,
-        tie=tie,
-        players=[
-            HandEvaluatePlayer(
-                name=p.get("name"),
-                hand_description=p.get("hand_description"),
-                won=won(p),
-            )
-            for p in analysis.get("players", [])
-        ],
+        winning_hand=winners[0].description,
+        tie=len(winners) > 1,
+        players=[HandEvaluatePlayer(hand_description=s.description, won=s.won) for s in seats],
     )
 
 
@@ -175,6 +167,7 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         currency=_currency_for(db, hand),
         session_id=hand.session_id,
         logged_by=hand.logged_by,
+        game_type=hand.game_type,
         board=hand.board,
         pot=hand.pot,
         tags=hand.tags,
@@ -215,6 +208,7 @@ def create_hand(
         group_id=group_id,
         session_id=body.session_id,
         logged_by=user.id,
+        game_type=body.game_type,
         board=body.board,
         pot=body.pot,
         tags=body.tags,
@@ -320,6 +314,7 @@ def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
     return [
         HandSummary(
             id=h.id,
+            game_type=h.game_type,
             board=h.board,
             pot=h.pot,
             currency=currency_for(h),
@@ -359,6 +354,7 @@ def create_personal_hand(
         group_id=None,
         session_id=None,
         logged_by=user.id,
+        game_type=body.game_type,
         board=body.board,
         pot=body.pot,
         tags=body.tags,
@@ -438,6 +434,7 @@ def update_hand(
                     status_code=status.HTTP_404_NOT_FOUND, detail="That player isn't in this group"
                 )
 
+    hand.game_type = body.game_type
     hand.board = body.board
     hand.pot = body.pot
     hand.tags = body.tags
@@ -507,6 +504,7 @@ def hand_card_image(
             hand.winning_hand,
             hand.pot,
             currency,
+            hand.game_type,
         )
         storage.save(key, png, "image/png")
     return Response(content=png, media_type="image/png")

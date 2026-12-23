@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
 import { CardChip } from "@/lib/card-editor";
+import { gameLabel } from "@/lib/games";
 import { formatMinor } from "@/lib/money";
 
 const TAG_LABELS: Record<string, string> = {
@@ -17,6 +18,7 @@ const TAG_LABELS: Record<string, string> = {
 
 type HandSummary = {
   id: string;
+  game_type: string;
   board: string[];
   pot: number | null;
   tags: string[];
@@ -90,6 +92,7 @@ export function HandsSection({ groupId, currency }: { groupId: string; currency:
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+                  {h.game_type !== "holdem" && <span>{gameLabel(h.game_type)} ·</span>}
                   <span>{h.player_count} players</span>
                   {h.winning_hand && <span className="text-amber-300/80">· 🏆 {h.winning_hand}</span>}
                   {h.pot !== null && <span>· pot {formatMinor(h.pot, currency)}</span>}

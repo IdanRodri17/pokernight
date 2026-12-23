@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { PlayingCard } from "@/lib/card-editor";
 import { FELT, FELT_INSET, FOIL, FOIL_SHEEN, RAIL, WINNER_SEAT } from "@/lib/felt";
+import { gameLabel } from "@/lib/games";
 import { formatMinor } from "@/lib/money";
 import { useCardImage } from "@/lib/use-card-image";
 
@@ -27,6 +28,7 @@ type Hand = {
   group_id: string | null; // null for a personal-only hand
   logged_by: string;
   currency: string;
+  game_type: string;
   board: string[];
   pot: number | null;
   tags: string[];
@@ -51,12 +53,12 @@ function Seat({ player }: { player: HandPlayer }) {
           </span>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className={`flex flex-wrap ${player.hole_cards.length > 4 ? "gap-1" : "gap-2"}`}>
         {player.hole_cards.length === 0 && (
           <span className="text-sm text-neutral-600">hole cards unknown</span>
         )}
         {player.hole_cards.map((c, ci) => (
-          <PlayingCard key={ci} card={c} />
+          <PlayingCard key={ci} card={c} compact={player.hole_cards.length > 4} />
         ))}
       </div>
     </div>
@@ -207,7 +209,9 @@ export function HandView({ handId }: { handId: string }) {
       </Link>
 
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">🃏 Hand</h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          🃏 {hand.game_type === "holdem" ? "Hand" : `${gameLabel(hand.game_type)} hand`}
+        </h1>
         <div className="flex items-center gap-3">
           {hand.logged_by === myId && (
             <Link

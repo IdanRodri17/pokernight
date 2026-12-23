@@ -38,6 +38,7 @@ FELT_LABEL = (110, 231, 183)
 
 SUITS = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
 CURRENCY = {"ILS": "₪", "USD": "$", "EUR": "€", "GBP": "£"}
+GAME_LABELS = {"omaha": "OMAHA", "omaha5": "OMAHA 5", "omaha6": "OMAHA 6"}  # Hold'em goes unsaid
 
 _FONT_PATHS = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -134,6 +135,7 @@ def render_hand(
     winning_hand: str | None,
     pot: int | None,
     currency: str,
+    game_type: str = "holdem",
 ) -> bytes:
     """players: [{name, hole_cards, won, hand_description}]. Returns PNG bytes."""
     rank_f, suit_f = _font(20), _font(34)
@@ -196,7 +198,8 @@ def render_hand(
     if players:
         draw_player(players[0])
 
-    draw.text((cx, y + 4), "COMMUNITY", font=label_f, fill=FELT_LABEL, anchor="mm")
+    heading = " · ".join(filter(None, [GAME_LABELS.get(game_type), "COMMUNITY"]))
+    draw.text((cx, y + 4), heading, font=label_f, fill=FELT_LABEL, anchor="mm")
     _draw_cards(draw, board, cx, y + 22, rank_f, suit_f)
     y += 22 + CH + 16
 

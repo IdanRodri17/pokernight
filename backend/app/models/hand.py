@@ -34,6 +34,10 @@ class Hand(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     logged_by: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False, index=True
     )
+    # holdem / omaha / omaha5 / omaha6 (see services/evaluator.py)
+    game_type: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'holdem'"), default="holdem"
+    )
     board: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 3-5 cards
     pot: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # minor units
     tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
@@ -60,7 +64,8 @@ class HandPlayer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         GUID(), ForeignKey("users.id"), nullable=True
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    hole_cards: Mapped[list] = mapped_column(JSON, nullable=False, default=list)  # 2 cards
+    # 2 cards in Hold'em, 4 to 6 in Omaha, empty if never shown.
+    hole_cards: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     hand_description: Mapped[str | None] = mapped_column(Text, nullable=True)  # e.g. "Two Pair"
     won: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false"), default=False

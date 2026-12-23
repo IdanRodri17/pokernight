@@ -63,75 +63,55 @@ def test_detect_maps_board_players_quality(client, monkeypatch):
     assert body["quality"]["cards_detected"] == 9
 
 
-def test_evaluate_winner_requires_auth(client):
-    r = client.post(
-        "/hands/evaluate",
-        json={"player1_cards": ["AS", "KS"], "community_cards": ["2H"], "player2_cards": ["9D", "9C"]},
+def _evaluate(client, tok, hands, board, **extra):
+    return client.post(
+        "/hands/evaluate", json={"hands": hands, "board": board, **extra}, headers=_auth(tok)
     )
+
+
+BOARD = ["2H", "7S", "AH", "KD", "5C"]
+
+
+def test_evaluate_winner_requires_auth(client):
+    r = client.post("/hands/evaluate", json={"hands": [["AS", "KS"], ["9D", "9C"]], "board": BOARD})
     assert r.status_code == 401
 
 
-def test_evaluate_winner_maps_result(client, monkeypatch):
-    monkeypatch.setattr(pokervision, "evaluate", lambda *a, **k: FAKE)
+def test_evaluate_calls_the_winner_among_several_players(client):
     tok = _signup(client, "ev1@x.com")
-    r = client.post(
-        "/hands/evaluate",
-        json={
-            "player1_cards": ["AS", "KS"],
-            "community_cards": ["2H", "7S", "AH", "KD", "5C"],
-            "player2_cards": ["9D", "9C"],
-        },
-        headers=_auth(tok),
-    )
+    r = _evaluate(client, tok, [["9D", "9C"], ["AS", "KS"], ["QC", "JC"]], BOARD)
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["winning_hand"] == "Pair of Aces"
-    assert body["tie"] is False
-    assert [p["won"] for p in body["players"]] == [True, False]
-    assert body["players"][0]["hand_description"] == "Pair of Aces"
+    assert r.json() == {
+        "winning_hand": "Two Pair",
+        "tie": False,
+        "players": [
+            {"hand_description": "Pair", "won": False},
+            {"hand_description": "Two Pair", "won": True},
+            {"hand_description": "High Card", "won": False},
+        ],
+    }
 
 
-def test_evaluate_winner_service_down_is_502(client, monkeypatch):
+def test_evaluate_split_pot(client):
+    tok = _signup(client, "ev2@x.com")
+    body = _evaluate(client, tok, [["AS", "QS"], ["AD", "QC"]], BOARD).json()
+    assert body["tie"] is True
+    assert [p["won"] for p in body["players"]] == [True, True]
+
+
+def test_evaluate_works_without_the_photo_service(client, monkeypatch):
     def boom(*a, **k):
         raise pokervision.PokerVisionError("down")
 
     monkeypatch.setattr(pokervision, "evaluate", boom)
-    tok = _signup(client, "ev2@x.com")
-    r = client.post(
-        "/hands/evaluate",
-        json={"player1_cards": ["AS", "KS"], "community_cards": ["2H"], "player2_cards": ["9D", "9C"]},
-        headers=_auth(tok),
-    )
-    assert r.status_code == 502
-
-
-def test_evaluate_tie_marks_all_won_and_falls_back_to_hand(client, monkeypatch):
-    tie_response = {
-        "game_analysis": {
-            "community_cards": ["2H", "7S", "AH", "KD", "5C"],
-            "players": [
-                {"name": "Player 1", "hole_cards": ["AC", "AD"], "hand_description": "Flush"},
-                {"name": "Player 2", "hole_cards": ["AS", "AH"], "hand_description": "Flush"},
-            ],
-            "tie": True,  # no single "winner" object
-        },
-    }
-    monkeypatch.setattr(pokervision, "evaluate", lambda *a, **k: tie_response)
     tok = _signup(client, "ev3@x.com")
-    r = client.post(
-        "/hands/evaluate",
-        json={
-            "player1_cards": ["AC", "AD"],
-            "community_cards": ["2H", "7S", "AH", "KD", "5C"],
-            "player2_cards": ["AS", "AH"],
-        },
-        headers=_auth(tok),
-    )
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["tie"] is True
-    assert [p["won"] for p in body["players"]] == [True, True]
-    assert body["winning_hand"] == "Flush"  # falls back to a tied player's hand
+    assert _evaluate(client, tok, [["AS", "KS"], ["9D", "9C"]], BOARD).status_code == 200
+
+
+def test_evaluate_explains_an_impossible_deal(client):
+    tok = _signup(client, "ev4@x.com")
+    r = _evaluate(client, tok, [["AS", "KS"], ["AS", "9C"]], BOARD)
+    assert (r.status_code, r.json()["detail"]) == (422, "AS is on the table twice")
 
 
 def test_detect_surfaces_low_quality_without_failing(client, monkeypatch):
