@@ -11,6 +11,7 @@ from app.config import settings
 from app.routers import (
     auth,
     feed,
+    game_nights,
     groups,
     hands,
     health,
@@ -34,6 +35,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(public.router)
 app.include_router(groups.router)
+app.include_router(game_nights.router)
 app.include_router(sessions.router)
 app.include_router(leaderboard.router)
 app.include_router(me.router)

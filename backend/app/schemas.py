@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class SignupRequest(BaseModel):
@@ -235,6 +235,48 @@ class HeadToHeadOut(BaseModel):
     b_paid_a: int  # SUM(settlements B -> A)
     net: int  # b_paid_a - a_paid_b, from A's perspective (+ = A is up on B)
     settlement_count: int  # number of settlement rows between the two players
+
+
+# --- Planned games. Times carry a timezone; only the phone knows its own. ---
+
+NightAnswer = Literal["going", "maybe", "out"]
+
+
+class GameNightIn(BaseModel):
+    starts_at: AwareDatetime
+    location: str | None = Field(default=None, max_length=120)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class GameNightAnswerSet(BaseModel):
+    answer: NightAnswer
+    user_id: uuid.UUID | None = None  # the host may answer for another member
+
+
+class GameNightStart(BaseModel):
+    played_on: date  # the evening's date where the game is
+
+
+class GameNightStarted(BaseModel):
+    session_id: uuid.UUID
+
+
+class GameNightPlayer(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    is_guest: bool
+    answer: NightAnswer | None
+
+
+class GameNightOut(BaseModel):
+    id: uuid.UUID
+    group_id: uuid.UUID
+    group_name: str
+    starts_at: datetime
+    location: str | None
+    notes: str | None
+    can_edit: bool
+    players: list[GameNightPlayer]  # everyone in the group, answered or not
 
 
 # --- Personal bankroll entries (Phase 1B). Money is integer minor units. ---

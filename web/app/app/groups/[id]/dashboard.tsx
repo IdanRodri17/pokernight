@@ -11,6 +11,7 @@ import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
 
 import { FeedSection } from "./feed-section";
+import { GameNights } from "./game-nights";
 import { HandsSection } from "./hands-section";
 import { Leaderboard } from "./leaderboard";
 import { SessionsSection } from "./sessions-section";
@@ -113,6 +114,8 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           Share this so friends can join.
         </p>
       </div>
+
+      <GameNights groupId={groupId} isHost={isHost} myId={myId} />
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-neutral-400">
