@@ -7,7 +7,7 @@ image), falling back to Pillow's default so it never hard-fails.
 import io
 import math
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
 W = 720
 CW, CH, GAP = 70, 98, 12
@@ -45,6 +45,11 @@ _FONT_PATHS = [
     "C:\\Windows\\Fonts\\arial.ttf",
     "C:\\Windows\\Fonts\\seguisym.ttf",
 ]
+
+
+# English word order, even when a sentence starts with a Hebrew name: "דנה wins",
+# not "wins דנה". Only the raqm text engine reorders words, or knows this option.
+LTR = {"direction": "ltr"} if features.check("raqm") else {}
 
 
 def _font(size: int) -> ImageFont.ImageFont:
@@ -160,7 +165,7 @@ def render_hand(
         _paste_gradient(img, (bx0, y, bx0 + bw, y + banner_h), FOIL_TOP, FOIL_BOTTOM, radius=18, horizontal=True)
         _sheen(img, (bx0, y, bx0 + bw, y + banner_h // 2), radius=18)
         ty = y + (32 if winning_hand else banner_h // 2)
-        draw.text((cx + 14, ty), title, font=title_f, fill=FOIL_TEXT, anchor="mm")
+        draw.text((cx + 14, ty), title, font=title_f, fill=FOIL_TEXT, anchor="mm", **LTR)
         _draw_star(draw, cx - tw / 2 - 6, ty, 15, FOIL_TEXT)
         if winning_hand:
             draw.text((cx, y + 66), winning_hand, font=small_f, fill=FOIL_TEXT, anchor="mm")

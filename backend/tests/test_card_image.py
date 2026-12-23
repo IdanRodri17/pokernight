@@ -5,9 +5,10 @@
 - GET /hands/{id}/card-image returns image/png, is cached, and is membership-gated
 """
 import pytest
+from PIL import Image, ImageDraw
 
 from app.main import app
-from app.services.card_image import render_hand
+from app.services.card_image import LTR, _font, render_hand
 from app.services.storage import LocalMediaStorage, _safe_key, get_media_storage
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -71,6 +72,15 @@ def test_render_hand_tolerates_missing_pieces():
 
 
 # --- endpoint ---
+
+def test_a_hebrew_name_stays_in_front_of_the_english_words():
+    def left_edge(text):
+        img = Image.new("L", (300, 60))
+        ImageDraw.Draw(img).text((10, 10), text, font=_font(30), fill=255, **LTR)
+        return img.crop((0, 0, 40, 60)).tobytes()
+
+    assert left_edge("דנה wins") == left_edge("דנה")
+
 
 def test_card_image_endpoint_returns_png(client, tmp_path):
     app.dependency_overrides[get_media_storage] = lambda: LocalMediaStorage(str(tmp_path))
