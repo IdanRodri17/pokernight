@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { apiFetch } from "@/lib/api";
 import { FELT_SOFT } from "@/lib/felt";
+import { NameForm } from "@/lib/name-form";
+import { ErrorNote, ScreenState } from "@/lib/states";
+import { useAction, useApi, useApiSend } from "@/lib/use-api";
+import { useUserId } from "@/lib/use-user-id";
 
 import { FeedSection } from "./feed-section";
 import { HandsSection } from "./hands-section";
@@ -29,63 +31,39 @@ type Detail = {
 };
 
 export function GroupDashboard({ groupId }: { groupId: string }) {
-  const { data: session } = useSession();
-  const token = session?.accessToken;
-  const myId = session?.user?.id;
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [renaming, setRenaming] = useState("");
+  const myId = useUserId();
+  const { data: detail, error: loadError, mutate } = useApi<Detail>(`/groups/${groupId}`);
+  const send = useApiSend();
+  const { run, busy, error } = useAction();
   const [copied, setCopied] = useState(false);
   const [guestName, setGuestName] = useState("");
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}`, token);
-    if (res.ok) {
-      const d: Detail = await res.json();
-      setDetail(d);
-      setRenaming(d.name);
-    } else if (res.status === 404) {
-      setNotFound(true);
-    }
-  }, [token, groupId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const me = detail?.members.find((m) => m.user_id === myId);
   const isHost = me?.role === "host";
 
-  async function rename(e: React.FormEvent) {
-    e.preventDefault();
-    if (!renaming.trim() || renaming.trim() === detail?.name) return;
-    const res = await apiFetch(`/groups/${groupId}`, token, {
-      method: "PATCH",
-      body: JSON.stringify({ name: renaming.trim() }),
+  function rename(name: string) {
+    run(async () => {
+      await send("PATCH", `/groups/${groupId}`, { name });
+      await mutate();
     });
-    if (res.ok) load();
   }
 
-  async function removeMember(uid: string) {
-    const res = await apiFetch(`/groups/${groupId}/members/${uid}`, token, {
-      method: "DELETE",
+  function removeMember(uid: string) {
+    run(async () => {
+      await send("DELETE", `/groups/${groupId}/members/${uid}`);
+      await mutate();
     });
-    if (res.ok) load();
   }
 
-  async function addGuest(e: React.FormEvent) {
+  function addGuest(e: React.FormEvent) {
     e.preventDefault();
     const name = guestName.trim();
     if (!name) return;
-    const res = await apiFetch(`/groups/${groupId}/members/guest`, token, {
-      method: "POST",
-      body: JSON.stringify({ display_name: name }),
-    });
-    if (res.ok) {
+    run(async () => {
+      await send("POST", `/groups/${groupId}/members/guest`, { display_name: name });
       setGuestName("");
-      load();
-    }
+      await mutate();
+    });
   }
 
   function copyCode() {
@@ -94,24 +72,14 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
     setTimeout(() => setCopied(false), 1500);
   }
 
-  if (notFound) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">
-          This group doesn&apos;t exist or you&apos;re not a member.
-        </p>
-        <Link href="/app" className="text-sm text-emerald-400 hover:underline">
-          ← Back to your groups
-        </Link>
-      </main>
-    );
-  }
-
   if (!detail) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
-        <p className="text-sm text-neutral-600">Loading…</p>
-      </main>
+      <ScreenState
+        error={loadError}
+        missing="This group doesn't exist or you're not a member."
+        back={{ href: "/app", label: "Back to your groups" }}
+        onRetry={() => mutate()}
+      />
     );
   }
 
@@ -122,23 +90,18 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       </Link>
 
       {isHost ? (
-        <form onSubmit={rename} className="flex gap-2">
-          <input
-            value={renaming}
-            onChange={(e) => setRenaming(e.target.value)}
-            maxLength={80}
-            className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-lg font-bold outline-none focus:border-neutral-600"
-          />
-          <button
-            type="submit"
-            className="rounded-lg border border-neutral-700 px-3 text-sm text-neutral-300 transition hover:bg-neutral-900"
-          >
-            Save
-          </button>
-        </form>
+        <NameForm
+          key={detail.name}
+          value={detail.name}
+          placeholder="Group name"
+          maxLength={80}
+          onSave={rename}
+        />
       ) : (
         <h1 className="text-2xl font-bold tracking-tight">{detail.name}</h1>
       )}
+
+      {error && <ErrorNote>{error}</ErrorNote>}
 
       <div className="rounded-xl border border-emerald-900/30 p-4" style={{ background: FELT_SOFT }}>
         <p className="text-xs text-neutral-500">Invite code · {detail.currency}</p>
@@ -199,11 +162,12 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               onChange={(e) => setGuestName(e.target.value)}
               placeholder="Add a guest player (name only)"
               maxLength={80}
-              className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+              className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
             />
             <button
               type="submit"
-              className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-medium text-neutral-200 transition hover:bg-neutral-900"
+              disabled={busy}
+              className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-medium text-neutral-200 transition hover:bg-neutral-900 disabled:opacity-50"
             >
               + Guest
             </button>

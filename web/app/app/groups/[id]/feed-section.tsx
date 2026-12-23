@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { formatMinor } from "@/lib/money";
+import { ErrorNote } from "@/lib/states";
+import { useApi } from "@/lib/use-api";
 
 type FeedEvent = {
   id: string;
@@ -46,36 +44,14 @@ function HandLogged({ e, currency }: { e: FeedEvent; currency: string }) {
 }
 
 export function FeedSection({ groupId, currency }: { groupId: string; currency: string }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const [events, setEvents] = useState<FeedEvent[] | null>(null);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/feed`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setEvents(body);
-      setError("");
-    } else {
-      setEvents([]);
-      setError(apiError(body, "Couldn't load the feed"));
-    }
-  }, [token, groupId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: events, error } = useApi<FeedEvent[]>(`/groups/${groupId}/feed`);
 
   return (
     <section>
       <h2 className="mb-2 text-sm font-semibold text-neutral-400">Activity</h2>
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      ) : events === null ? (
+        <ErrorNote>{error.message}</ErrorNote>
+      ) : !events ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : events.length === 0 ? (
         <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">

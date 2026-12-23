@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { CardChip } from "@/lib/card-editor";
 import { gameLabel } from "@/lib/games";
 import { formatMinor } from "@/lib/money";
+import { ErrorNote } from "@/lib/states";
+import { useApi } from "@/lib/use-api";
 
 const TAG_LABELS: Record<string, string> = {
   bad_beat: "Bad beat",
@@ -28,27 +26,7 @@ type HandSummary = {
 };
 
 export function HandsSection({ groupId, currency }: { groupId: string; currency: string }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const [hands, setHands] = useState<HandSummary[] | null>(null);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/hands`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setHands(body);
-      setError("");
-    } else {
-      setHands([]);
-      setError(apiError(body, "Couldn't load hands"));
-    }
-  }, [token, groupId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: hands, error } = useApi<HandSummary[]>(`/groups/${groupId}/hands`);
 
   return (
     <section>
@@ -64,10 +42,8 @@ export function HandsSection({ groupId, currency }: { groupId: string; currency:
         )}
       </div>
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      ) : hands === null ? (
+        <ErrorNote>{error.message}</ErrorNote>
+      ) : !hands ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : hands.length === 0 ? (
         <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">

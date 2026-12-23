@@ -3,9 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { use, useState } from "react";
 
-export default function LoginPage() {
+import { pageAfterLogin, withCallback } from "@/lib/after-login";
+
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  const { callbackUrl } = use(searchParams);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,10 +26,14 @@ export default function LoginPage() {
     const res = await signIn("credentials", { email, password, redirect: false });
     setLoading(false);
     if (res?.error) {
-      setError("Invalid email or password");
+      setError(
+        res.error === "CredentialsSignin"
+          ? "Invalid email or password"
+          : "Couldn't reach the server. Try again.",
+      );
       return;
     }
-    router.push("/app");
+    router.push(pageAfterLogin(callbackUrl, window.location.origin));
   }
 
   return (
@@ -62,7 +73,7 @@ export default function LoginPage() {
 
       <div className="text-center text-sm text-neutral-400">
         No account?{" "}
-        <Link href="/signup" className="font-medium text-emerald-400 hover:underline">
+        <Link href={withCallback("/signup", callbackUrl)} className="font-medium text-emerald-400 hover:underline">
           Sign up
         </Link>
       </div>
