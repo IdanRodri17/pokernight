@@ -5,7 +5,7 @@ export function linkPreview(title: string, description: string): Metadata {
   return {
     // They fetch the picture themselves, so they need its full address.
     metadataBase: new URL(process.env.AUTH_URL ?? "http://localhost:3000"),
-    title,
+    title: { absolute: title },
     description,
     openGraph: {
       type: "website",

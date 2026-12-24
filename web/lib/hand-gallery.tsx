@@ -1,124 +1,73 @@
-"use client";
-
 import Link from "next/link";
-import { useEffect, useRef } from "react";
 
+import { shortDay } from "@/lib/day";
 import { formatMinor } from "@/lib/money";
-import { useCardImage } from "@/lib/use-card-image";
+import { clothFor } from "@/lib/palette";
+import { CardRow } from "@/lib/playing-card";
+import { TAGS } from "@/lib/tags";
 
-export type GalleryHand = {
+export type HandSummary = {
   id: string;
+  group_id: string | null;
+  board: string[];
   pot: number | null;
-  currency: string; // per-hand: a personal folder can mix group currencies
+  currency: string; // of this hand: a personal folder can mix currencies
+  tags: string[];
   winning_hand: string | null;
   winner_name: string | null;
   location: string | null;
   created_at: string;
 };
 
-// One gallery tile: lazy-loads its card image when it scrolls into view, so a
-// big folder doesn't fire dozens of requests at once.
-function CardTile({ hand, token }: { hand: GalleryHand; token?: string }) {
-  const { url, error, load } = useCardImage(hand.id, token);
-  const ref = useRef<HTMLAnchorElement | null>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !token) return;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        io.disconnect();
-        load();
-      }
-    });
-    io.observe(el);
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hand.id, token]);
-
-  const caption = [hand.location, hand.winner_name && `${hand.winner_name} won`]
-    .filter(Boolean)
-    .join(" · ");
-
+/** Hands as they lay on the table: the board on its cloth, and how it ended below. */
+export function HandGallery({ hands }: { hands: HandSummary[] }) {
   return (
-    <Link
-      ref={ref}
-      href={`/app/hands/${hand.id}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900/60 transition hover:border-neutral-700"
-    >
-      <div className="flex aspect-[4/5] items-center justify-center bg-emerald-950/30">
-        {url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={url}
-            alt={hand.winning_hand ?? "Hand card"}
-            className="h-full w-full object-contain"
-          />
-        ) : error ? (
-          <span
-            role="button"
-            tabIndex={0}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              load();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                e.stopPropagation();
-                load();
-              }
-            }}
-            className="cursor-pointer px-3 text-center text-xs text-neutral-500 underline-offset-2 hover:text-neutral-300 hover:underline"
-          >
-            Couldn&apos;t load · tap to retry
-          </span>
-        ) : (
-          <span className="text-xs text-neutral-700">Rendering…</span>
-        )}
-      </div>
-      <div className="flex flex-col gap-0.5 px-3 py-2">
-        <div className="flex items-center justify-between gap-2 text-xs text-neutral-500">
-          <span className="truncate">{caption || "Hand"}</span>
-          <span className="shrink-0">{hand.created_at.slice(0, 10)}</span>
-        </div>
-        <div className="flex items-center justify-between gap-2 text-xs">
-          {hand.winning_hand ? (
-            <span className="truncate text-amber-300/80">{hand.winning_hand}</span>
-          ) : (
-            <span />
-          )}
-          {hand.pot != null && (
-            <span className="shrink-0 text-neutral-400">{formatMinor(hand.pot, hand.currency)}</span>
-          )}
-        </div>
-      </div>
-    </Link>
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {hands.map((hand) => (
+        <li key={hand.id}>
+          <HandTile hand={hand} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
-export function HandGalleryGrid({
-  hands,
-  token,
-  emptyHint,
-}: {
-  hands: GalleryHand[];
-  token?: string;
-  emptyHint: string;
-}) {
-  if (hands.length === 0) {
-    return (
-      <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-8 text-center text-sm text-neutral-500">
-        {emptyHint}
-      </p>
-    );
-  }
+function HandTile({ hand }: { hand: HandSummary }) {
+  const { winner_name: winner, winning_hand: made } = hand;
+  const pot = hand.pot !== null && formatMinor(hand.pot, hand.currency);
+  const cloth = clothFor(hand.group_id ?? "personal");
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {hands.map((h) => (
-        <CardTile key={h.id} hand={h} token={token} />
-      ))}
-    </div>
+    <Link
+      href={`/app/hands/${hand.id}`}
+      className="block overflow-hidden rounded-3xl bg-panel transition hover:brightness-110 active:scale-[0.985]"
+    >
+      <span
+        className="cloth flex justify-center px-4 py-5"
+        style={{ "--cloth": cloth.background } as React.CSSProperties}
+      >
+        <CardRow cards={hand.board} width={46} />
+      </span>
+      <span className="block px-4 py-3">
+        <span className="block truncate font-medium">{made ?? "A hand"}</span>
+        <span className="block truncate text-sm text-muted">
+          {winner && (
+            <>
+              <bdi>{winner}</bdi>
+              {winner !== "Split pot" && " won"}
+              {pot && ` ${pot}`}
+              {" · "}
+            </>
+          )}
+          {[
+            !winner && pot,
+            hand.location,
+            shortDay(hand.created_at),
+            ...hand.tags.map((tag) => TAGS[tag] ?? tag),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
+    </Link>
   );
 }
