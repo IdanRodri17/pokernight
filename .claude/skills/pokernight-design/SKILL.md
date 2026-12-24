@@ -55,8 +55,9 @@ small and centered. Section headings are `text-lg font-semibold tracking-tight`.
 out", "One payment left". A button says what it does, with the amount if there is one:
 "Buy in ₪100", not "Submit". An error says what happened and what to do next.
 
-**Names can be Hebrew.** Put every name in a `<bdi>`, inside a block-level element, or the
-row flips. Free text gets `dir="auto"`.
+**Names can be Hebrew.** A name on a line of its own is a `Name`. Inside a sentence it goes in
+a `<bdi>`, and the sentence in a block-level element, or the row flips. Free text gets
+`dir="auto"`.
 
 ## Layout
 
@@ -78,7 +79,7 @@ row flips. Free text gets `dir="auto"`.
 | The table from above | `PokerTable`; small and lying on its side: `Oval` |
 | A showdown | `HandTable` + `HandSeat`; to fill in: `useDeal`, `DealTable`, `DealPicker`, `useShowdown` |
 | The winner | `WinnerCard` |
-| Money | `formatMinor`, `netLabel`, `Net`. Never format an amount by hand |
+| Money | `formatMinor`, `netLabel`, `Net`, `BigNet`. Never format an amount by hand |
 | Numbers | `Tiles` + `Tile` |
 | Dates | `lib/day.ts` for days, `lib/dates.ts` for moments |
 | Icons | `Icon`: line icons that take the color of the text |
@@ -92,11 +93,12 @@ Icons, the link preview and the store pictures are drawn from these same pieces:
 
 - **Loading, empty and error** are all there. An empty screen says why it is empty and what
   to do about it. After an error people can try again, and what they typed is still there.
-- **A small screen first:** 375px wide, one hand, a thumb. Things to tap are at least 40px
+- **A small screen first:** 320px wide, one hand, a thumb. Things to tap are at least 40px
   high, 44px where a miss would hurt.
 - **Screen readers:** a button with only an icon has an `aria-label`; a chip is hidden, as the
   name is next to it; a change people wait for is in an `aria-live` region.
-- **Long names** end in "…" (`min-w-0` and `truncate`) and never push an amount away.
+- **Long names** end in "…" (`min-w-0` and `truncate`) and never push an amount away. A
+  grid with one column says so (`grid-cols-1`), or a long name makes the page wider.
   Amounts are right-aligned, with `tabular-nums`.
 - **Editing stays out of the way:** a pencil, or a tap on a person. Forms don't stand open.
 - **Motion** is short and means something: a sheet rises, a chip lands. The app respects
