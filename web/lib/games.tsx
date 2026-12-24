@@ -1,5 +1,7 @@
 "use client";
 
+import { Segments } from "@/lib/segments";
+
 // The poker games the app can judge. Keys match the API's `game_type`.
 
 export const GAMES = [
@@ -23,24 +25,5 @@ export function GamePicker({
   game: GameType;
   onChange: (game: GameType) => void;
 }) {
-  return (
-    <div role="radiogroup" aria-label="Game" className="grid w-full grid-cols-4 gap-1.5">
-      {GAMES.map((g) => (
-        <button
-          key={g.key}
-          type="button"
-          role="radio"
-          aria-checked={game === g.key}
-          onClick={() => onChange(g.key)}
-          className={`h-10 rounded-lg border text-xs font-medium transition ${
-            game === g.key
-              ? "border-emerald-600/50 bg-emerald-500/15 text-emerald-300"
-              : "border-neutral-700 text-neutral-400 hover:text-neutral-200"
-          }`}
-        >
-          {g.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segments label="Game" options={[...GAMES]} value={game} onChange={onChange} />;
 }

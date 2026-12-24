@@ -1,93 +1,104 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
+import { ICON, SMALL } from "@/lib/button";
+import { Logo } from "@/lib/chip";
+import { Icon } from "@/lib/icons";
 
-const IOS_DISMISS_KEY = "pn-ios-install-dismissed";
+/** What Chrome sends when the app can be installed. TypeScript doesn't know it. */
+type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
-// The iOS share glyph (square with an up-arrow) — iOS users tap this in Safari.
-function ShareGlyph() {
+const DISMISSED = "pn-ios-install-dismissed";
+
+/** An iPhone sends nothing: people have to add the app by hand, and may not know how. */
+function needsIosHint(): boolean {
+  const installed =
+    matchMedia("(display-mode: standalone)").matches ||
+    (navigator as { standalone?: boolean }).standalone === true;
   return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden className="inline -translate-y-px">
-      <path d="M12 3v12M12 3l-3.5 3.5M12 3l3.5 3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M6 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
+    /iphone|ipad|ipod/i.test(navigator.userAgent) &&
+    !installed &&
+    localStorage.getItem(DISMISSED) !== "1"
   );
 }
 
-/** PWA install affordance.
- *  - Android/Chrome fire `beforeinstallprompt` → we show a one-tap Install button.
- *  - iOS Safari fires nothing, so we show a manual "Add to Home Screen" hint
- *    (dismissible, remembered) when not already running as an installed app. */
+const neverChanges = () => () => {};
+
+/** Offers to put the app on the home screen, where the phone allows it. */
 export function InstallPrompt() {
-  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-  const [iosHint, setIosHint] = useState(false);
+  const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
+  const iosHint = useSyncExternalStore(neverChanges, needsIosHint, () => false);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferred(e as BeforeInstallPromptEvent);
+    const keep = (e: Event) => {
+      e.preventDefault(); // no banner of the browser's own
+      setInstallEvent(e as InstallEvent);
     };
-    const onInstalled = () => {
-      setDeferred(null);
-      setIosHint(false);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-
-    const ua = window.navigator.userAgent.toLowerCase();
-    const isIOS = /iphone|ipad|ipod/.test(ua);
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as { standalone?: boolean }).standalone === true;
-    const dismissed = localStorage.getItem(IOS_DISMISS_KEY) === "1";
-    if (isIOS && !standalone && !dismissed) setIosHint(true);
-
+    const done = () => setInstallEvent(null);
+    window.addEventListener("beforeinstallprompt", keep);
+    window.addEventListener("appinstalled", done);
     return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener("beforeinstallprompt", keep);
+      window.removeEventListener("appinstalled", done);
     };
   }, []);
 
-  if (deferred) {
+  if (installEvent) {
     return (
-      <button
-        onClick={async () => {
-          await deferred.prompt();
-          setDeferred(null);
-        }}
-        className="flex items-center justify-between rounded-lg border border-emerald-700/50 bg-emerald-500/10 px-4 py-3 text-left transition hover:border-emerald-600"
+      <Hint
+        action={
+          <button
+            type="button"
+            onClick={async () => {
+              await installEvent.prompt();
+              setInstallEvent(null); // it can only be used once
+            }}
+            className={SMALL}
+          >
+            Install
+          </button>
+        }
       >
-        <span className="font-medium text-emerald-200">📲 Install PokerNight</span>
-        <span className="text-xs text-emerald-300/70">add to your home screen →</span>
-      </button>
+        Keep PokerNight on your home screen, ready for the next night.
+      </Hint>
     );
   }
 
-  if (iosHint) {
+  if (iosHint && !dismissed) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-700/50 bg-emerald-500/10 px-4 py-3">
-        <span className="text-sm text-emerald-200">
-          📲 Install PokerNight — tap <ShareGlyph /> then{" "}
-          <span className="font-medium">Add to Home Screen</span>.
-        </span>
-        <button
-          onClick={() => {
-            localStorage.setItem(IOS_DISMISS_KEY, "1");
-            setIosHint(false);
-          }}
-          aria-label="Dismiss"
-          className="shrink-0 text-emerald-300/60 transition hover:text-emerald-200"
-        >
-          ✕
-        </button>
-      </div>
+      <Hint
+        action={
+          <button
+            type="button"
+            onClick={() => {
+              localStorage.setItem(DISMISSED, "1");
+              setDismissed(true);
+            }}
+            aria-label="Don't show this again"
+            className={`${ICON} -mr-2 text-muted`}
+          >
+            <Icon name="close" size={20} />
+          </button>
+        }
+      >
+        Keep PokerNight on your home screen: tap{" "}
+        <Icon name="share" size={18} className="inline -translate-y-0.5" />
+        <span className="sr-only">Share</span>, then <b>Add to Home Screen</b>.
+      </Hint>
     );
   }
 
   return null;
+}
+
+function Hint({ children, action }: { children: React.ReactNode; action: React.ReactNode }) {
+  return (
+    <aside className="flex items-center gap-3.5 rounded-3xl bg-panel p-4 text-[15px]">
+      <Logo size={40} />
+      <p className="min-w-0 flex-1 text-pretty">{children}</p>
+      {action}
+    </aside>
+  );
 }

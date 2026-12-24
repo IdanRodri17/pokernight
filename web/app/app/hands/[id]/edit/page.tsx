@@ -1,10 +1,10 @@
-import { HandLogger } from "@/lib/hand-logger";
+import type { Metadata } from "next";
 
-export default async function EditHandPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+import { EditHand } from "./edit-hand";
+
+export const metadata: Metadata = { title: "Change a hand" };
+
+export default async function EditHandPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <HandLogger target={{ kind: "edit", handId: id }} />;
+  return <EditHand handId={id} />;
 }
