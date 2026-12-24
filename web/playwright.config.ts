@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Browser tests against an already-running stack (see README, "Tests").
 //   E2E_BASE_URL   where the web app is served (default http://localhost:3000)
 //   E2E_API_URL    where the API is served (default http://localhost:8000)
+//   E2E_SMTP_PORT  where the API sends its emails; without it, no test waits for one
 //   E2E_CHANNEL    use an installed browser, e.g. "msedge" or "chrome"
 export default defineConfig({
   testDir: "./e2e",
