@@ -6,6 +6,8 @@
 PokerNight runs a home poker game. It keeps track of who bought in for how much, works
 out who pays whom at the end, and remembers who has really been winning all year.
 
+Built by [Idan Rodrigez](https://www.linkedin.com/in/idanrodrigez/).
+
 ![The home screen, a night, who pays whom, and a hand that was lost from far ahead](docs/screenshots/app.jpg)
 
 ![A table with its next game, the tournament clock, a year in review and the odds calculator](docs/screenshots/app-more.jpg)
