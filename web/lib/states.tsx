@@ -1,15 +1,33 @@
-import Link from "next/link";
-
+import { SECONDARY } from "@/lib/button";
+import { Logo } from "@/lib/chip";
+import { type Back, Screen } from "@/lib/screen";
+import type { Tab } from "@/lib/tab-bar";
 import type { ApiError } from "@/lib/use-api";
 
 export function ErrorNote({ children }: { children: React.ReactNode }) {
   return (
-    <p
-      role="alert"
-      className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300"
-    >
+    <p role="alert" className="rounded-2xl bg-down/25 px-4 py-3 text-[15px]">
       {children}
     </p>
+  );
+}
+
+export function Loading() {
+  return (
+    <div className="flex animate-appear flex-col items-center gap-3 py-12 text-sm text-muted">
+      <Logo size={44} className="animate-spin [animation-duration:1.6s]" />
+      Loading…
+    </div>
+  );
+}
+
+/** Says why there is nothing here yet, and what to do about it. */
+export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className="rounded-3xl bg-panel px-6 py-8 text-center">
+      <p className="font-semibold">{title}</p>
+      {children && <div className="mx-auto mt-1 max-w-xs text-[15px] text-muted">{children}</div>}
+    </div>
   );
 }
 
@@ -18,36 +36,32 @@ export function ScreenState({
   error,
   missing,
   back,
+  tab,
+  title = "",
   onRetry,
 }: {
   error: ApiError | undefined;
-  missing: string; // shown for a 404, e.g. "This group doesn't exist."
-  back: { href: string; label: string };
+  missing: string; // shown for a 404, e.g. "This table doesn't exist."
+  back?: Back;
+  tab?: Tab;
+  title?: string;
   onRetry: () => void;
 }) {
   // A 401 is already on its way to the login page (see lib/api.ts).
   const loading = !error || error.status === 401;
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+    <Screen title={title} back={back} tab={tab}>
       {loading ? (
-        <p className="text-sm text-neutral-600">Loading…</p>
+        <Loading />
       ) : (
-        <>
-          <p className="text-neutral-400">{error.status === 404 ? missing : error.message}</p>
+        <Empty title={error.status === 404 ? missing : error.message}>
           {error.status !== 404 && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="rounded-lg border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
-            >
+            <button type="button" onClick={onRetry} className={`${SECONDARY} mt-4`}>
               Try again
             </button>
           )}
-          <Link href={back.href} className="text-sm text-emerald-400 hover:underline">
-            ← {back.label}
-          </Link>
-        </>
+        </Empty>
       )}
-    </main>
+    </Screen>
   );
 }
