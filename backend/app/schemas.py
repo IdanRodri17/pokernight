@@ -380,25 +380,23 @@ class HandDetectResult(BaseModel):
     quality: HandPhotoQuality
 
 
-# --- Hand winner evaluation (PokerVision /evaluate-winner, heads-up) ---
+# --- Hand winner evaluation (services/evaluator.py) ---
 
 
 class HandEvaluateRequest(BaseModel):
-    player1_cards: list[str]
-    community_cards: list[str]
-    player2_cards: list[str]
+    board: list[str] = Field(min_length=3, max_length=5)
+    hands: list[list[str]] = Field(min_length=2, max_length=10)
 
 
 class HandEvaluatePlayer(BaseModel):
-    name: str | None = None
-    hand_description: str | None = None
-    won: bool = False
+    hand_description: str
+    won: bool
 
 
 class HandEvaluateResult(BaseModel):
-    winning_hand: str | None = None
-    tie: bool = False
-    players: list[HandEvaluatePlayer] = []  # order matches player1, player2
+    winning_hand: str
+    tie: bool
+    players: list[HandEvaluatePlayer]  # same order as the request's hands
 
 
 # --- Hand logger persistence (Phase 3, Step 12) ---

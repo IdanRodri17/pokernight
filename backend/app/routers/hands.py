@@ -9,6 +9,7 @@ Step 12: persist a confirmed hand and read it back —
   GET  /groups/{id}/hands  hand history
   GET  /hands/{id}         a single hand + its players
 All reads/writes require group membership (404, never 403, for non-members).
+POST /hands/evaluate only compares cards, so it is open to everybody.
 """
 import uuid
 
@@ -36,7 +37,7 @@ from app.schemas import (
     HandUpdate,
     PersonalHandCreate,
 )
-from app.services import card_image, detection, feed, pokervision
+from app.services import card_image, detection, evaluator, feed
 from app.services.storage import MediaStorage, get_media_storage
 
 router = APIRouter(tags=["hands"])
@@ -135,30 +136,19 @@ def detect_hand(
 
 
 @router.post("/hands/evaluate", response_model=HandEvaluateResult)
-def evaluate_hand(
-    body: HandEvaluateRequest,
-    user: User = Depends(get_current_user),
-) -> HandEvaluateResult:
-    """Re-evaluate the winner after the user corrects the cards (heads-up)."""
+def evaluate_hand(body: HandEvaluateRequest) -> HandEvaluateResult:
+    """Who wins with these cards? The page for visitors without an account asks too."""
     try:
-        data = pokervision.evaluate(
-            body.player1_cards, body.community_cards, body.player2_cards
-        )
-    except pokervision.PokerVisionError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    analysis = data.get("game_analysis") or {}
-    won, winning_hand, tie = _won_flags(analysis)
+        seats = evaluator.showdown(body.hands, body.board, evaluator.HOLDEM)
+    except ValueError as exc:  # a card that doesn't exist, or one dealt twice
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    winners = [s for s in seats if s.won]
     return HandEvaluateResult(
-        winning_hand=winning_hand,
-        tie=tie,
-        players=[
-            HandEvaluatePlayer(
-                name=p.get("name"),
-                hand_description=p.get("hand_description"),
-                won=won(p),
-            )
-            for p in analysis.get("players", [])
-        ],
+        winning_hand=winners[0].description,
+        tie=len(winners) > 1,
+        players=[HandEvaluatePlayer(hand_description=s.description, won=s.won) for s in seats],
     )
 
 
