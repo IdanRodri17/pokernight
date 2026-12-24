@@ -1,44 +1,43 @@
-import React from "react";
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { Felt } from "../components/Felt";
-import { GOLD, GOLD_SOFT, WHITE } from "../theme";
+import { Chip, Logo } from "@/lib/chip";
+import { seatsAround } from "@/lib/seats";
 
-export const Close: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const icon = spring({ frame, fps, config: { damping: 12 } });
-  const text = interpolate(frame, [24, 40], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+import { useMotion } from "../motion";
+import { PLAYERS, THURSDAY } from "../people";
+import { Stage } from "../Stage";
 
+const RING = seatsAround(PLAYERS.length, { x: 66, y: 214, width: 300, height: 300, radius: 150 });
+
+/** Everybody around the app's own chip. */
+export function Close() {
+  const { land, rise, drop } = useMotion();
   return (
-    <Felt>
-      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-        {/* App icon: felt tile, gold rail, spade */}
-        <div
-          style={{
-            width: 280,
-            height: 280,
-            borderRadius: 56,
-            background: "#0b3d2e",
-            border: "8px solid",
-            borderColor: GOLD,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            transform: `scale(${0.6 + icon * 0.4})`,
-            opacity: icon,
-            boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
-          }}
+    <Stage table={THURSDAY}>
+      <svg viewBox="0 0 432 768" className="absolute inset-0">
+        <circle cx="216" cy="364" r="150" fill="#00000026" stroke="#fff" strokeOpacity=".3" strokeWidth="2" />
+      </svg>
+      {PLAYERS.map((p, i) => (
+        <span
+          key={p.user_id}
+          className="absolute -mt-8 -ml-8 flex"
+          style={{ left: RING[i].x, top: RING[i].y, ...drop(0.12 + i * 0.04) }}
         >
-          <span style={{ fontSize: 180, color: WHITE, lineHeight: 1 }}>♠</span>
-        </div>
-
-        <div style={{ marginTop: 56, fontSize: 84, fontWeight: 900, color: GOLD, opacity: text }}>
+          <Chip id={p.user_id} name={p.display_name} size={64} />
+        </span>
+      ))}
+      <span
+        className="absolute top-[289px] left-[141px] flex"
+        style={{ scale: String(0.5 + 0.5 * land(0.06)) }}
+      >
+        <Logo size={150} />
+      </span>
+      <div className="absolute inset-x-6 top-[580px] text-center">
+        <p className="text-[54px] leading-none font-bold tracking-tight" style={rise(0.2)}>
           PokerNight
-        </div>
-        <div style={{ marginTop: 16, fontSize: 46, color: GOLD_SOFT, opacity: text }}>
+        </p>
+        <p className="mt-3.5 text-[24px] text-ivory/85" style={rise(0.27)}>
           Your home game, settled.
-        </div>
+        </p>
       </div>
-    </Felt>
+    </Stage>
   );
-};
+}

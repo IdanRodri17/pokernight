@@ -1,86 +1,58 @@
-import React from "react";
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { Felt } from "../components/Felt";
-import { GOLD, WHITE } from "../theme";
+import { Chip, Logo } from "@/lib/chip";
+import { HOUSE_CLOTH } from "@/lib/palette";
+import type { Person } from "@/lib/people";
 
-const Bubble: React.FC<{ side: "left" | "right"; o: number; children: React.ReactNode }> = ({
-  side,
-  o,
-  children,
-}) => (
-  <div
-    style={{
-      display: "flex",
-      justifyContent: side === "left" ? "flex-start" : "flex-end",
-      marginBottom: 28,
-      opacity: o,
-    }}
-  >
-    <div
-      style={{
-        maxWidth: 640,
-        background: side === "left" ? "#1f2937" : "#065f46",
-        color: "#e5e7eb",
-        fontSize: 42,
-        padding: "24px 32px",
-        borderRadius: 30,
-        borderBottomLeftRadius: side === "left" ? 8 : 30,
-        borderBottomRightRadius: side === "right" ? 8 : 30,
-      }}
-    >
-      {children}
-    </div>
-  </div>
-);
+import { useMotion } from "../motion";
+import { DANA, MOSHE, OMER } from "../people";
+import { Stage, roundTop } from "../Stage";
 
-export const Hook: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const b1 = interpolate(frame, [6, 18], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const b2 = interpolate(frame, [20, 32], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const bubblesOut = interpolate(frame, [50, 64], [1, 0.12], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const mark = spring({ frame: frame - 50, fps, config: { damping: 13 } });
-  const tag = interpolate(frame, [74, 90], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+const CHAT: { from: Person; text: string; at: number }[] = [
+  { from: MOSHE, text: "So who owes whom?", at: 0.04 },
+  { from: DANA, text: "Was I in for 100 or 200?", at: 0.14 },
+  { from: OMER, text: "And my straight beats a flush, right?", at: 0.24 },
+];
 
+/** The end of every home game, and the app that knows the answers. */
+export function Hook() {
+  const { go, land, rise } = useMotion();
+  const cloth = 1 - go(0.58, 16);
   return (
-    <Felt>
-      <div style={{ position: "absolute", top: 240, left: 80, right: 80, opacity: bubblesOut }}>
-        <Bubble side="left" o={b1}>
-          Does my flush beat his straight?!
-        </Bubble>
-        <Bubble side="right" o={b2}>
-          No way — I had it!
-        </Bubble>
-      </div>
+    <Stage still>
+      {/* Already there in the first frame: it is the picture people see before they press play. */}
+      <h1 className="absolute inset-x-7 top-[150px] text-[42px] leading-[1.08] font-bold tracking-tight">
+        Every poker night ends like this:
+      </h1>
+      <ul className="absolute inset-x-7 top-[290px] flex flex-col gap-4">
+        {CHAT.map(({ from, text, at }) => (
+          <li key={text} className="flex items-end gap-2.5" style={rise(at)}>
+            <Chip id={from.user_id} name={from.display_name} size={44} />
+            <p className="rounded-3xl rounded-bl-lg bg-raised px-4.5 py-3 text-[21px] leading-snug">
+              {text}
+            </p>
+          </li>
+        ))}
+      </ul>
+
       <div
-        style={{
-          position: "absolute",
-          top: "44%",
-          left: 0,
-          right: 0,
-          textAlign: "center",
-          opacity: mark,
-          transform: `scale(${0.6 + mark * 0.4})`,
-        }}
+        className="cloth absolute inset-0 flex flex-col items-center justify-center"
+        style={
+          {
+            "--cloth": HOUSE_CLOTH.background,
+            translate: `0 ${cloth * 100}%`,
+            borderRadius: roundTop(cloth),
+          } as React.CSSProperties
+        }
       >
-        <div style={{ fontSize: 104, fontWeight: 900, color: GOLD, letterSpacing: -2 }}>
-          ♠ PokerNight
+        <div style={{ scale: String(0.5 + 0.5 * land(0.62)), rotate: `${(1 - land(0.62)) * -120}deg` }}>
+          <Logo size={150} />
         </div>
+        <p className="mt-7 text-[52px] leading-none font-bold tracking-tight" style={rise(0.66)}>
+          PokerNight
+        </p>
+        <p className="mt-4 text-[23px] text-ivory/85" style={rise(0.71)}>
+          has the answers.
+        </p>
       </div>
-      <div
-        style={{
-          position: "absolute",
-          top: "56%",
-          left: 0,
-          right: 0,
-          textAlign: "center",
-          fontSize: 54,
-          color: WHITE,
-          opacity: tag,
-        }}
-      >
-        Settle it in seconds.
-      </div>
-    </Felt>
+    </Stage>
   );
-};
+}

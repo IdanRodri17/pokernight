@@ -60,7 +60,7 @@ flowchart TB
 | `backend/` | The API. The rules of the game (settling up, odds, streaks, bankroll) are in `app/services`, away from the web and mostly from the database, so they are easy to test. |
 | `web/` | The app. Screens are in `app`, what they share is in `lib`, browser tests are in `e2e`. |
 | `docs/` | How to run it on Kubernetes, and the pictures above. |
-| `video/` | The promo video, made with Remotion. |
+| `video/` | The promo videos, made with Remotion from the app's own components: `npm ci`, then `npm run render` (60 s) or `npm run render:short` (30 s). |
 
 ## Decisions
 
