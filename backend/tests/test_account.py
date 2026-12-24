@@ -406,7 +406,8 @@ def test_no_table_about_people_is_forgotten():
         for table in Base.metadata.sorted_tables
         if any(key.column.table.name == "users" for key in table.foreign_keys)
     }
-    assert about_people == {
+    # Not in the export: links for a new password. They are secrets, and only hashes at that.
+    assert about_people - {"password_resets"} == {
         "buy_ins",
         "comments",
         "expenses",

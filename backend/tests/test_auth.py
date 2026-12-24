@@ -59,6 +59,6 @@ def test_me_returns_the_current_user(client):
 def test_an_expired_token_is_refused(client, monkeypatch):
     user = signup(client).json()["user"]
     monkeypatch.setattr(security, "TOKEN_TTL", dt.timedelta(seconds=-1))
-    token = security.create_access_token(uuid.UUID(user["id"]))
+    token = security.create_access_token(uuid.UUID(user["id"]), 0)
     r = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401

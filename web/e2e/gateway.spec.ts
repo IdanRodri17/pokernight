@@ -22,6 +22,15 @@ test("after ten wrong passwords, logging in says to wait", async ({ page, reques
   await expect(page.getByText("Too many wrong passwords.", { exact: false })).toBeVisible();
 });
 
+// The production setup of the tests has no mail server.
+test("without a mail server nobody is promised a new password", async ({ page, request }) => {
+  const answer = await request.get(`${API_URL}/auth/password-reset`);
+  test.skip((await answer.json()).available, "this server can send emails");
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Forgot your password?" })).toBeHidden();
+});
+
 test("the security headers are there, and don't block the app itself", async ({ page }) => {
   const blocked: string[] = [];
   page.on("console", (message) => {

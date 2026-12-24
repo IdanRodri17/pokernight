@@ -3,14 +3,14 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.deps import get_current_user_id
+from app.deps import get_current_user
 from app.schemas import OddsOut
 from app.services import odds
 
 router = APIRouter(tags=["odds"])
 
 
-@router.get("/odds", response_model=OddsOut, dependencies=[Depends(get_current_user_id)])
+@router.get("/odds", response_model=OddsOut, dependencies=[Depends(get_current_user)])
 def get_odds(
     hand: Annotated[
         list[str],

@@ -109,6 +109,11 @@ jobs:
       AUTH_URL: http://localhost:3000
       AUTH_TRUST_HOST: "true"
       AUTH_SECRET: ci-only-secret-used-for-nothing-else
+      # The browser test for a forgotten password receives the emails itself.
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      MAIL_FROM: noreply@example.com
+      E2E_SMTP_PORT: "1025"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
