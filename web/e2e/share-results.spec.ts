@@ -36,18 +36,18 @@ test("send the results and remind whoever hasn't paid", async ({ page }) => {
   const send = page.getByRole("link", { name: "Send on WhatsApp" });
   const text = await message(send);
   expect(text).toContain("🃏 Last game of the year, Thursday, December 24");
-  expect(text).toContain("Idan +₪30.00\nדניאל -₪30.00");
-  expect(text).toContain("דניאל pays Idan ₪30.00");
+  expect(text).toContain("Idan +₪30\nדניאל −₪30");
+  expect(text).toContain("דניאל pays Idan ₪30");
   expect(text).toContain(`/app/sessions/${night.id}`);
 
   const remind = page.getByRole("link", { name: "Remind" });
   expect(await message(remind)).toBe(
-    "Hi דניאל, you owe me ₪30.00 from poker on Thursday, December 24 🙂",
+    "Hi דניאל, you owe me ₪30 from poker on Thursday, December 24 🙂",
   );
 
   await page.getByRole("button", { name: "Mark paid" }).click();
   await expect(remind).toBeHidden();
-  expect(await message(send)).toContain("דניאל pays Idan ₪30.00 ✓ paid");
+  expect(await message(send)).toContain("דניאל pays Idan ₪30 ✓ paid");
 });
 
 test("Venmo is offered for dollars only", async ({ browser }) => {
@@ -77,7 +77,7 @@ test("Venmo is offered for dollars only", async ({ browser }) => {
     await callApi(host, "POST", `/sessions/${night.id}/close`);
 
     await loser.goto(`/app/sessions/${night.id}`);
-    await loser.getByRole("button", { name: "Settle up" }).click();
+    await loser.getByRole("button", { name: "Pay", exact: true }).click();
     await expect(loser.getByRole("link", { name: "PayPal" })).toBeVisible();
     await expect(loser.getByRole("link", { name: "Venmo" })).toHaveCount(venmo);
     await expect(loser.getByRole("link", { name: "Remind" })).toBeHidden(); // not to yourself

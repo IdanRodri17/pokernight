@@ -6,7 +6,8 @@ import { PRIMARY, QUIET, SECONDARY, SMALL } from "@/lib/button";
 import { Chip } from "@/lib/chip";
 import { Icon } from "@/lib/icons";
 import { formatMinor, toInput } from "@/lib/money";
-import { CopyButton } from "@/lib/share-buttons";
+import { CopyButton, ShareButton } from "@/lib/share-buttons";
+import { nightSummary, reminder, whatsappUrl } from "@/lib/share-text";
 import { Sheet } from "@/lib/sheet";
 import { ErrorNote, Loading } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
@@ -92,6 +93,20 @@ export function Payments({ night, incomplete }: { night: Night; incomplete: bool
                 <span className="block text-sm break-words text-muted">
                   <bdi>{iPay ? "You" : p.from_name}</bdi> {iPay ? "pay" : "pays"}{" "}
                   <bdi>{p.to_user_id === myId ? "you" : p.to_name}</bdi>
+                  {(mine || night.is_host) && !iPay && !paid && (
+                    <>
+                      {" · "}
+                      <a
+                        href={whatsappUrl(reminder(night, p, mine))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Remind ${p.from_name}`}
+                        className="-my-2 inline-block py-2 text-ivory underline underline-offset-4"
+                      >
+                        Remind
+                      </a>
+                    </>
+                  )}
                 </span>
               </span>
               {paid ? (
@@ -128,6 +143,9 @@ export function Payments({ night, incomplete }: { night: Night; incomplete: bool
           );
         })}
       </ul>
+      {night.players.some((p) => p.net !== null) && (
+        <Send summary={nightSummary(night, payments)} path={`/app/sessions/${night.id}`} />
+      )}
 
       {paying && (
         <Sheet
@@ -186,5 +204,22 @@ export function Payments({ night, incomplete }: { night: Night; incomplete: bool
         </Sheet>
       )}
     </section>
+  );
+}
+
+/** The results and the payments as a message, for the group chat everybody is in anyway. */
+function Send({ summary, path }: { summary: string; path: string }) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <a
+        href={whatsappUrl(`${summary}\n\n${new URL(path, window.location.origin)}`)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`${PRIMARY} flex-1`}
+      >
+        Send on WhatsApp
+      </a>
+      <ShareButton text={summary} path={path} label="Share" className={`${SECONDARY} flex-1`} />
+    </div>
   );
 }
