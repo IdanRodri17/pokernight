@@ -3,7 +3,6 @@
 Auth'd; the caller is resolved from the API JWT. Reads require membership;
 group edits and member removal are host-only.
 """
-import secrets
 import uuid
 from collections import defaultdict
 from datetime import date
@@ -36,26 +35,9 @@ from app.schemas import (
     GuestMemberCreate,
 )
 from app.services import nights
+from app.services.invite_codes import unique_code
 
 router = APIRouter(prefix="/groups", tags=["groups"])
-
-_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no ambiguous I/O/0/1
-
-
-def _generate_code(n: int = 6) -> str:
-    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(n))
-
-
-def _unique_code(db: Session) -> str:
-    for _ in range(10):
-        code = _generate_code()
-        if db.scalar(select(Group.id).where(Group.invite_code == code)) is None:
-            return code
-    raise HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail="Could not allocate an invite code",
-    )
-
 
 def _membership(
     db: Session, group_id: uuid.UUID, user_id: uuid.UUID, active_only: bool = True
@@ -129,7 +111,7 @@ def create_group(
     group = Group(
         name=body.name,
         currency=(body.currency or user.currency).upper(),
-        invite_code=_unique_code(db),
+        invite_code=unique_code(db),
         created_by=user.id,
     )
     db.add(group)
@@ -154,6 +136,12 @@ def join_group(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> GroupOut:
+    # Before looking at the code, so that the answer doesn't tell which codes exist.
+    if user.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This is a demo, and it's gone in a day. Sign up to join your friends.",
+        )
     group = db.scalar(
         select(Group).where(Group.invite_code == body.invite_code.strip().upper())
     )
@@ -271,7 +259,7 @@ def replace_invite_code(
     keeps a removed member from walking back in."""
     _require_host(db, group_id, user.id)
     group = db.get(Group, group_id)
-    group.invite_code = _unique_code(db)
+    group.invite_code = unique_code(db)
     db.commit()
     db.refresh(group)
     return _detail(db, group)
@@ -316,6 +304,7 @@ def add_guest(
         password_hash="!",  # unusable hash -> a guest can never log in
         display_name=body.display_name,
         is_guest=True,
+        is_demo=user.is_demo,
     )
     db.add(ghost)
     db.flush()

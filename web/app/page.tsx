@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 
-import { ON_CLOTH, PRIMARY } from "@/lib/button";
+import { LINK, ON_CLOTH, PRIMARY } from "@/lib/button";
 import { Chip, ChipColors, Logo } from "@/lib/chip";
 import { BOARD_CARD, HandSeat, HandTable, SEAT_CARD } from "@/lib/hand-table";
 import { Icon } from "@/lib/icons";
@@ -11,6 +11,8 @@ import { formatMinor, netClass, netLabel } from "@/lib/money";
 import { CLOTHS, HOUSE_CLOTH } from "@/lib/palette";
 import { PlayingCard } from "@/lib/playing-card";
 import { SAMPLE_NAMES, SampleTable } from "@/lib/sample-table";
+
+import { LookAround } from "./look-around";
 
 const SOURCE = "https://github.com/IdanRodri17/pokernight";
 
@@ -46,15 +48,18 @@ export default function LandingPage() {
               Everybody at the table sees who bought in for what. Close the night, and the app
               works out who pays whom.
             </p>
-            <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center lg:justify-start">
+            <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:justify-center lg:justify-start">
               <Link href="/signup" className={PRIMARY}>
                 Start your table
               </Link>
-              <Link href="/winner" className={`${ON_CLOTH} min-h-13 text-base`}>
-                <Icon name="hands" size={22} /> See who won a hand
-              </Link>
+              <LookAround />
             </div>
             <p className="mt-4 text-[15px] text-ivory/80">Free, and nothing to install.</p>
+            <p className="mt-1 text-[15px]">
+              <Link href="/winner" className={`${LINK} inline-flex min-h-10 items-center gap-2`}>
+                <Icon name="hands" size={20} /> See who won a hand
+              </Link>
+            </p>
           </div>
           <SampleTable />
         </div>

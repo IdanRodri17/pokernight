@@ -38,7 +38,12 @@ def send_link(engine: Engine, email: str) -> None:
     now = datetime.now(UTC)
     with Session(engine) as db:
         db.execute(delete(PasswordReset).where(PasswordReset.expires_at < now - REMEMBERED_FOR))
-        user = db.scalar(select(User).where(User.email == email, User.is_guest.is_(False)))
+        # The addresses of guests and demo accounts are made up, so an email would bounce.
+        user = db.scalar(
+            select(User).where(
+                User.email == email, User.is_guest.is_(False), User.is_demo.is_(False)
+            )
+        )
         if user is not None:
             token = new_reset_token()
             db.add(

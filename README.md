@@ -37,6 +37,11 @@ Built by [Idan Rodrigez](https://www.linkedin.com/in/idanrodrigez/).
 It's a web app that installs on a phone like any other app. You can download everything it
 knows about you, or delete your account, at any time.
 
+**To see it without signing up**, tap "Look around first" on the home page. You get a table
+of your own with a year of poker behind it and a night that is still running.
+
+![The home page with its two buttons, the demo that opens, its running night and its hands](docs/screenshots/demo.jpg)
+
 ## How it's built
 
 ```mermaid
@@ -80,6 +85,9 @@ flowchart TB
   around, and then the wrong person pays.
 - **Leaving doesn't rewrite the past.** Delete your account and your friends keep their
   results; you become "Deleted player" in them.
+- **Every visitor gets their own demo.** Nobody can spoil it for the next one. It can't
+  join real tables, and the first demo that starts after 24 hours deletes it, so there is
+  no extra job to run.
 - **Any number of copies of the API can run.** They share nothing but Postgres. When
   several start at once, one migrates the database and the others wait.
 
@@ -127,6 +135,16 @@ cp ../.env.example .env.local
 npm install
 npm run dev
 ```
+
+An empty app says little. This makes a table with a year of nights. It asks you to
+choose a password, and prints the email to log in with:
+
+```bash
+cd backend
+python -m app.demo
+```
+
+With Docker it is `docker compose exec api python -m app.demo`.
 
 ## Tests
 

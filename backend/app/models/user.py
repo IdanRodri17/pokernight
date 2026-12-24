@@ -25,3 +25,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     # A guest is a host-managed placeholder (no real login) added to a group.
     is_guest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Made up for somebody who is only looking around, like the friends at their table.
+    # Deleted after a day, with everything that hangs on it (see services/demo.py).
+    is_demo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false"), default=False
+    )
