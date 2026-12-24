@@ -1,5 +1,6 @@
 """Looking around without an account: a table of your own, full of made-up friends."""
 import logging
+import secrets
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -25,8 +26,10 @@ def start_demo(
     """Everybody gets their own copy, so nobody can spoil it for the next visitor."""
     address = limits.visitor(request)
     limits.demos.check(address)
-    login = create_demo(db)
+    password = secrets.token_urlsafe(16)
+    visitor = create_demo(db, password)
     db.commit()
+    login = DemoLogin(email=visitor.email, password=password)
     limits.demos.count(address)
     _clean_up(db, storage)
     return login

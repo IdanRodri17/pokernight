@@ -136,8 +136,8 @@ npm install
 npm run dev
 ```
 
-An empty app says little. This makes a table with a year of nights, and prints the email
-and password to log in with:
+An empty app says little. This makes a table with a year of nights. It asks you to
+choose a password, and prints the email to log in with:
 
 ```bash
 cd backend

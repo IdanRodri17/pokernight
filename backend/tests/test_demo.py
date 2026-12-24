@@ -11,9 +11,10 @@ from app import demo as command
 from app.config import settings
 from app.database import Base, get_db
 from app.main import app
+from app.models.password_reset import PasswordReset
 from app.models.user import User
 from app.routers import demo as router
-from app.services import limits
+from app.services import limits, mail
 from app.services.storage import LocalMediaStorage, get_media_storage
 
 
@@ -173,6 +174,11 @@ def test_demos_are_gone_after_a_day_and_nothing_else_is(client, media):
     client.post("/me/entries", json={"played_on": "2026-01-02", "net": 500}, headers=old)
     code = _get(client, old, f"/groups/{table['id']}")["invite_code"]
     client.post("/groups/join", json={"invite_code": code}, headers=dana)
+    with _db() as db:
+        user = db.scalar(select(User).where(User.is_demo, User.password_hash != "!"))
+        soon = datetime.now(UTC) + timedelta(hours=1)
+        db.add(PasswordReset(user_id=user.id, token_hash="x", expires_at=soon))
+        db.commit()
     hand = _get(client, old, "/me/hands")[0]["id"]
     client.get(f"/hands/{hand}/card-image", headers=old)
     assert list(media.rglob(f"{hand}*"))
@@ -193,6 +199,20 @@ def test_demos_are_gone_after_a_day_and_nothing_else_is(client, media):
     assert one_demo["groups"] == 1
     assert one_demo["sessions"] == 11
     assert one_demo["personal_entries"] == 0
+    assert one_demo["password_resets"] == 0
+
+
+def test_no_email_goes_to_a_made_up_address(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(mail, "send", lambda to, *_: sent.append(to))
+    _signup(client, "Dana")
+    demo = client.post("/demo").json()["email"]
+    for email in (demo, "dana@example.com"):
+        # The same answer for both, like for an address without an account.
+        r = client.post("/auth/password-reset", json={"email": email})
+        assert r.status_code == 202, r.text
+    assert sent == ["dana@example.com"]
+    assert _rows()["password_resets"] == 1
 
 
 def test_a_failed_cleanup_doesnt_stop_the_next_visitor(client, monkeypatch, caplog):
@@ -216,8 +236,17 @@ def test_demos_are_limited_by_address(client, monkeypatch):
 
 def test_the_command_fills_a_local_database(client, monkeypatch, capsys):
     monkeypatch.setattr(command, "SessionLocal", _db)
+    monkeypatch.setattr(command, "getpass", lambda _: "my-own-choice")
     command.main()
-    words = capsys.readouterr().out.split()
-    email = next(word for word in words if "@" in word)
-    password = words[words.index("password") + 1]
-    assert _table(client, _log_in(client, {"email": email, "password": password}))
+    printed = capsys.readouterr().out
+    assert "my-own-choice" not in printed
+    email = next(word for word in printed.split() if "@" in word)
+    assert _table(client, _log_in(client, {"email": email, "password": "my-own-choice"}))
+
+
+def test_the_command_needs_a_password(client, monkeypatch):
+    monkeypatch.setattr(command, "SessionLocal", _db)
+    monkeypatch.setattr(command, "getpass", lambda _: "")
+    with pytest.raises(SystemExit):
+        command.main()
+    assert _rows()["users"] == 0

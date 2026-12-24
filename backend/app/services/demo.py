@@ -3,7 +3,6 @@
 Every visitor gets a separate copy, and it is deleted after a day. The rows are what the
 app itself would have written: results, payments and winners come from the same services.
 """
-import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
@@ -35,7 +34,7 @@ from app.models.session import (
 from app.models.settlement import STATUS_PAID, Settlement
 from app.models.tournament import BlindStructure
 from app.models.user import User
-from app.schemas import BlindLevel, DemoLogin
+from app.schemas import BlindLevel
 from app.security import hash_password
 from app.services import feed
 from app.services.account_deletion import delete_with_contents
@@ -100,9 +99,8 @@ NIGHTS: list[tuple[int, str, str, Results]] = [
 ]  # fmt: skip
 
 
-def create_demo(db: Session) -> DemoLogin:
+def create_demo(db: Session, password: str) -> User:
     """Stage one visitor with a full table. The caller commits."""
-    password = secrets.token_urlsafe(16)
     now = datetime.now(UTC)
     table = _sit_down(db, password, now)
     latest = [table.closed_night(*night) for night in NIGHTS][-1]
@@ -147,7 +145,7 @@ def create_demo(db: Session) -> DemoLogin:
     table.react(beat, "😭", NOA, DANA)
     table.react(beat, "🤯", YOSSI)
     db.flush()
-    return DemoLogin(email=table.host.email, password=password)
+    return table.host
 
 
 def delete_old_demos(db: Session) -> set[uuid.UUID]:
