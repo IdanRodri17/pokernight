@@ -33,3 +33,8 @@ def test_simple_two_party():
 
 def test_no_transfers_when_all_even():
     assert simplify_debts([("a", 0), ("b", 0)]) == []
+
+
+def test_equal_results_always_give_the_same_payments():
+    nets = [("dana", -50), ("omer", -50), ("noa", 50), ("idan", 50)]
+    assert simplify_debts(nets) == simplify_debts(nets[::-1])
