@@ -127,15 +127,16 @@ def test_a_crash_is_logged_and_still_answered(client, caplog, monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(detection, "detect_upload", crash)
+    site = settings.cors_origins_list[0]
     r = client.post(
         "/public/winner",
         files={"file": ("table.jpg", b"jpeg", "image/jpeg")},
-        headers={"Origin": "http://localhost:3000"},
+        headers={"Origin": site},
     )
     assert r.status_code == 500
     assert r.json() == {"detail": "Something went wrong on our side."}
     # Without this header the browser would call it a network failure.
-    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert r.headers["access-control-allow-origin"] == site
     crash_log = next(rec for rec in caplog.records if rec.exc_info)
     assert "boom" in json.loads(JsonFormatter().format(crash_log))["exception"]
 
