@@ -162,21 +162,23 @@ function NextGame({ game }: { game: GameNight }) {
   );
 }
 
-/** What somebody answered, on their chip. Who can't come fades instead. */
+/** For screen readers, which can't see the marks on the chips. */
+const SPOKEN: Record<Answer, string> = {
+  going: "coming",
+  maybe: "maybe coming",
+  out: "can't come",
+};
+
+/** Marks a chip with the player's answer. Who can't come has no mark, but fades. */
 function AnswerMark({ answer }: { answer: Answer | null | undefined }) {
-  if (!answer) return null;
+  if (!answer || answer === "out") return null;
   return (
-    <>
-      <span className="sr-only">{{ going: "is in", maybe: "maybe", out: "can't come" }[answer]}</span>
-      {answer !== "out" && (
-        <span
-          aria-hidden
-          className="absolute -right-[1.2cqw] -bottom-[0.8cqw] grid size-[5.4cqw] place-items-center rounded-full bg-ivory text-[3.6cqw] leading-none font-bold text-room shadow-[0_1px_3px_#0008]"
-        >
-          {answer === "going" ? <Icon name="check" className="size-[4cqw] stroke-3" /> : "?"}
-        </span>
-      )}
-    </>
+    <span
+      aria-hidden
+      className="absolute -right-[1.2cqw] -bottom-[0.8cqw] grid size-[5.4cqw] place-items-center rounded-full bg-ivory text-[3.6cqw] leading-none font-bold text-room shadow-[0_1px_3px_#0008]"
+    >
+      {answer === "going" ? <Icon name="check" className="size-[4cqw] stroke-3" /> : "?"}
+    </span>
   );
 }
 
@@ -197,25 +199,28 @@ function Table({
   const { seated, standing } = fitIn(people, MAX_SEATS - 1); // one stays free for a friend
   const answers = new Map(next?.players.map((p) => [p.user_id, p.answer]));
 
-  const seats: TableSeat[] = seated.map((m) => ({
-    key: m.user_id,
-    chip: (
-      <span className="relative flex">
-        <Chip
-          id={m.user_id}
-          name={m.display_name}
-          size={SEAT_CHIP}
-          className={answers.get(m.user_id) === "out" ? "opacity-45" : ""}
-        />
-        <AnswerMark answer={answers.get(m.user_id)} />
-      </span>
-    ),
-    label: (
-      <bdi className="max-w-full truncate">{m.user_id === myId ? "You" : m.display_name}</bdi>
-    ),
-    action: "results",
-    href: `/app/groups/${group.id}/members/${m.user_id}`,
-  }));
+  const seats: TableSeat[] = seated.map((m) => {
+    const answer = answers.get(m.user_id);
+    return {
+      key: m.user_id,
+      chip: (
+        <span className="relative flex">
+          <Chip
+            id={m.user_id}
+            name={m.display_name}
+            size={SEAT_CHIP}
+            className={answer === "out" ? "opacity-45" : ""}
+          />
+          <AnswerMark answer={answer} />
+        </span>
+      ),
+      label: (
+        <bdi className="max-w-full truncate">{m.user_id === myId ? "You" : m.display_name}</bdi>
+      ),
+      action: answer ? `${SPOKEN[answer]}, results` : "results",
+      href: `/app/groups/${group.id}/members/${m.user_id}`,
+    };
+  });
   if (standing > 0) {
     seats.push({
       key: "more",
