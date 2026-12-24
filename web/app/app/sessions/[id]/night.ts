@@ -29,6 +29,9 @@ export type Night = {
   balance: number;
 };
 
+/** While a night is open several phones edit it, so keep checking for changes. */
+export const LIVE_REFRESH_MS = 10_000;
+
 /** Sends a change to the night and shows what came of it: the API answers with the
  *  whole new night. */
 export type Write = (
