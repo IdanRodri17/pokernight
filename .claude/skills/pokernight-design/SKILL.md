@@ -84,6 +84,8 @@ a `<bdi>`, and the sentence in a block-level element, or the row flips. Free tex
 | Dates | `lib/day.ts` for days, `lib/dates.ts` for moments |
 | Icons | `Icon`: line icons that take the color of the text |
 | Pictures from the API | `lib/share-image.tsx`; the API draws them with `services/drawing.py` |
+| What this phone remembers | `useStored` in `lib/use-stored.ts`; `undefined` until the page runs in the browser |
+| A screen that must not go dark | `useAwake` in `lib/use-awake.ts` |
 | Loading, empty, error | `ScreenState` for a whole screen; `Loading`, `Empty`, `ErrorNote` inside one |
 
 Icons, the link preview and the store pictures are drawn from these same pieces:

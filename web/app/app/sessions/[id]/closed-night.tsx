@@ -23,7 +23,11 @@ export function ClosedNight({ night, action }: { night: Night; action: React.Rea
     <Screen
       wide
       title={night.title || dayName(night.played_on)}
-      subtitle={[night.group_name, night.title && shortDay(night.played_on)]
+      subtitle={[
+        night.group_name,
+        night.type === "tournament" && "tournament",
+        night.title && shortDay(night.played_on),
+      ]
         .filter(Boolean)
         .join(", ")}
       back={{ href: `/app/groups/${night.group_id}?tab=nights`, label: "Back to the table" }}
@@ -49,9 +53,13 @@ export function ClosedNight({ night, action }: { night: Night; action: React.Rea
                         ? w.is_me
                           ? "share the night"
                           : "shares the night"
-                        : w.is_me
-                          ? "take the night"
-                          : "takes the night"}
+                        : night.type === "tournament"
+                          ? w.is_me
+                            ? "win the tournament"
+                            : "wins the tournament"
+                          : w.is_me
+                            ? "take the night"
+                            : "takes the night"}
                     </>
                   }
                   result={netLabel(best, night.currency)}
