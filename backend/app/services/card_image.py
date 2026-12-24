@@ -1,157 +1,157 @@
-"""Render a shareable hand-card PNG (board + players + winner + pot).
+"""A hand as a picture to share: the showdown as the app shows it, with the winner on top.
 
-Pure rendering (no DB): the router passes plain dicts.
+Pure rendering (no DB): the router passes everything it needs.
 """
-import io
+import re
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 
-from PIL import Image, ImageDraw
+from app.services.drawing import INK, IVORY, QUIET, Picture, format_money
+from app.services.palette import CHIPS, ChipLook, Cloth, chip_for
 
-from app.services.drawing import (
-    CHIP,
-    CHIP_RING,
-    FELT_BOTTOM,
-    FELT_LABEL,
-    FELT_TOP,
-    FOIL_BOTTOM,
-    FOIL_TEXT,
-    FOIL_TOP,
-    GOLD,
-    GOLD_SOFT,
-    LTR,
-    MUTED,
-    PANEL,
-    PANEL_OUTLINE,
-    RAIL_W,
-    WHITE,
-    WIN_OUTLINE,
-    WIN_TINT_BOTTOM,
-    WIN_TINT_TOP,
-    WOOD,
-    add_sheen,
-    draw_star,
-    fill_gradient,
-    format_money,
-    load_font,
-)
+WIDTH = 360
+MARGIN = 20
+GAP = 16
+INSIDE = WIDTH - 2 * MARGIN
 
-W = 720
-CW, CH, GAP = 70, 98, 12
+SEAT_CARD = 48
+BOARD_CARD = (INSIDE - 4 * 8) / 5
 
-CARD_BORDER = (205, 205, 205)
-RED = (220, 38, 38)
-BLACK = (24, 24, 24)
-SUITS = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
+# How high a part of the picture is, and what draws it from a certain height down.
+Part = tuple[float, Callable[[Picture, float], None]]
 
 
-def _parse(code: str) -> tuple[str, str]:
-    c = (code or "").upper()
-    return (c[:-1] or "?", c[-1:] or "S")
-
-
-def _draw_card(draw, x, y, code, rank_f, suit_f) -> None:
-    rank, suit = _parse(code)
-    color = RED if suit in ("H", "D") else BLACK
-    draw.rounded_rectangle([x, y, x + CW, y + CH], radius=8, fill=WHITE, outline=CARD_BORDER, width=2)
-    draw.text((x + 7, y + 4), rank, font=rank_f, fill=color)
-    draw.text((x + CW // 2, y + CH // 2), SUITS.get(suit, "?"), font=suit_f, fill=color, anchor="mm")
-
-
-def _draw_cards(draw, cards, cx, y, rank_f, suit_f) -> None:
-    n = len(cards)
-    if not n:
-        return
-    total = n * CW + (n - 1) * GAP
-    x = cx - total // 2
-    for c in cards:
-        _draw_card(draw, x, y, c, rank_f, suit_f)
-        x += CW + GAP
+@dataclass(frozen=True)
+class Seat:
+    name: str
+    cards: list[str]
+    won: bool = False
+    made: str | None = None  # e.g. "Two Pair"
+    user_id: uuid.UUID | None = None
 
 
 def render_hand(
     board: list[str],
-    players: list[dict],
-    winning_hand: str | None,
+    seats: list[Seat],
     pot: int | None,
     currency: str,
+    *,
+    cloth: Cloth,
+    looks: dict[uuid.UUID, ChipLook] | None = None,
+    place: str | None = None,
+    beat: tuple[str, str] | None = None,
 ) -> bytes:
-    """players: [{name, hole_cards, won, hand_description, note?}]. Returns PNG bytes."""
-    rank_f, suit_f = load_font(20), load_font(34)
-    title_f, name_f, small_f, label_f = load_font(38), load_font(26), load_font(18), load_font(16)
-    cx = W // 2
+    """`looks` are the colors of the people at this table, `place` is where it was played,
+    and `beat` says who should have won, e.g. ("Idan", "was 95% to win on the turn")."""
+    seats = sorted(seats, key=lambda seat: not seat.won)
+    players = [_seat(seat, looks or {}) for seat in seats]
+    parts = [
+        _title(seats, place),
+        *players[:1],
+        *_board(board, pot, currency),
+        *players[1:],
+        *([_beat(*beat)] if beat else []),
+        _signature(),
+    ]
+    height = MARGIN + sum(part + GAP for part, _ in parts)
+    picture = Picture(WIDTH, height, cloth)
+    y = MARGIN
+    for part, draw in parts:
+        draw(picture, y)
+        y += part + GAP
+    return picture.png()
 
-    per_player = 195
-    height = 30 + 120 + len(players) * per_player + (26 + CH + 16) + 70 + 30
-    # Wood rail with an inset felt panel (top-lit gradient).
-    img = Image.new("RGB", (W, height), WOOD)
-    fill_gradient(img, (RAIL_W, RAIL_W, W - RAIL_W, height - RAIL_W), FELT_TOP, FELT_BOTTOM, radius=26)
-    draw = ImageDraw.Draw(img)
 
-    y = 30
-    winners = [p for p in players if p.get("won")]
-    if winners:
-        label = "Split pot" if len(winners) > 1 else (winners[0].get("name") or "Winner")
-        title = f"{label} wins"
-        tw = int(draw.textlength(title, font=title_f))
-        banner_h = 90 if winning_hand else 64
-        bw = min(W - 70, tw + 150)
-        bx0 = cx - bw // 2
-        # gold-foil banner: horizontal gradient + a top sheen
-        fill_gradient(img, (bx0, y, bx0 + bw, y + banner_h), FOIL_TOP, FOIL_BOTTOM, radius=18, horizontal=True)
-        add_sheen(img, (bx0, y, bx0 + bw, y + banner_h // 2), radius=18)
-        ty = y + (32 if winning_hand else banner_h // 2)
-        draw.text((cx + 14, ty), title, font=title_f, fill=FOIL_TEXT, anchor="mm", **LTR)
-        draw_star(draw, cx - tw / 2 - 6, ty, 15, FOIL_TEXT)
-        if winning_hand:
-            draw.text((cx, y + 66), winning_hand, font=small_f, fill=FOIL_TEXT, anchor="mm")
-        y += banner_h + 22
+def _title(seats: list[Seat], place: str | None) -> Part:
+    winners = [seat.name for seat in seats if seat.won]
+    if len(winners) > 1:
+        title = "Split pot"
     else:
-        y += 20
+        title = f"{winners[0]} won" if winners else "A hand of poker"
 
-    def draw_player(p: dict) -> None:
-        nonlocal y
-        won = bool(p.get("won"))
-        has_desc = bool(p.get("hand_description"))
-        note = p.get("note")  # a line under the cards
-        block_h = 14 + 30 + CH + (24 if has_desc or note else 8) + 8
-        if won:
-            fill_gradient(img, (40, y, W - 40, y + block_h), WIN_TINT_TOP, WIN_TINT_BOTTOM, radius=14)
-            draw.rounded_rectangle([40, y, W - 40, y + block_h], radius=14, outline=WIN_OUTLINE, width=2)
-        else:
-            draw.rounded_rectangle(
-                [40, y, W - 40, y + block_h], radius=14, fill=PANEL, outline=PANEL_OUTLINE, width=2
-            )
-        name = p.get("name") or "Player"
-        draw.text((60, y + 12), name, font=name_f, fill=GOLD if won else WHITE)
-        if won:
-            nw = draw.textlength(name, font=name_f)
-            draw_star(draw, 60 + nw + 20, y + 12 + 14, 11, GOLD)
-        if has_desc:
-            draw.text(
-                (W - 60, y + 16), p["hand_description"], font=small_f,
-                fill=GOLD_SOFT if won else MUTED, anchor="ra",
-            )
-        _draw_cards(draw, p.get("hole_cards") or [], cx, y + 14 + 30, rank_f, suit_f)
-        if note:
-            draw.text((cx, y + block_h - 17), note, font=small_f, fill=WHITE, anchor="mm")
-        y += block_h + 14
+    def draw(picture: Picture, y: float) -> None:
+        centered = {"anchor": "ms", "max_width": INSIDE}
+        picture.text(WIDTH / 2, y + 28, title, 30, bold=True, **centered)
+        if place:
+            picture.text(WIDTH / 2, y + 52, place, 15, fill=QUIET, **centered)
 
-    if players:
-        draw_player(players[0])
+    return (56 if place else 34), draw
 
-    draw.text((cx, y + 4), "COMMUNITY", font=label_f, fill=FELT_LABEL, anchor="mm")
-    _draw_cards(draw, board, cx, y + 22, rank_f, suit_f)
-    y += 22 + CH + 16
 
-    for p in players[1:]:
-        draw_player(p)
+def _seat(seat: Seat, looks: dict[uuid.UUID, ChipLook]) -> Part:
+    card_height = SEAT_CARD * 1.4
+    height = card_height + 2 * 12
+    # Nobody said who "Player 2" was, so they carry the number of their seat.
+    number = re.fullmatch(r"Player (\d+)", seat.name)
+    if number:
+        letter, look = number[1], CHIPS[(int(number[1]) - 1) % len(CHIPS)]
+    else:
+        letter = seat.name.strip()[:1].upper()
+        look = looks.get(seat.user_id) or chip_for(seat.user_id or seat.name)
 
-    if pot is not None:
-        text = f"Pot {format_money(pot, currency)}"
-        tw = draw.textlength(text, font=name_f)
-        draw.text((cx, y + 18), text, font=name_f, fill=GOLD, anchor="mm")
-        chip_x = cx - tw / 2 - 22
-        draw.ellipse([chip_x - 11, y + 7, chip_x + 11, y + 29], fill=CHIP, outline=CHIP_RING, width=3)
+    def draw(picture: Picture, y: float) -> None:
+        (picture.foil if seat.won else picture.panel)(MARGIN, y, INSIDE, height, 24)
+        ink = INK if seat.won else IVORY
+        middle = y + height / 2
+        picture.chip(MARGIN + 14, middle - 22, 44, letter, look)
 
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+        right = WIDTH - MARGIN - 14
+        cards = len(seat.cards) * (SEAT_CARD + 6)
+        for i, card in enumerate(seat.cards):
+            picture.card(right - cards + 6 + i * (SEAT_CARD + 6), y + 12, SEAT_CARD, card)
+        if not seat.cards:
+            cards = picture.text(right, middle + 5, "Didn't show", 14, fill=ink, anchor="rs") + 6
+
+        left = MARGIN + 14 + 44 + 12
+        room = {"fill": ink, "max_width": right - cards - 6 - left}
+        picture.text(left, middle + (-2 if seat.made else 6), seat.name, 17, bold=True, **room)
+        if seat.made:
+            picture.text(left, middle + 17, seat.made, 14, **room)
+
+    return height, draw
+
+
+def _board(cards: list[str], pot: int | None, currency: str) -> list[Part]:
+    card_height = BOARD_CARD * 1.4
+
+    def draw_cards(picture: Picture, y: float) -> None:
+        left = (WIDTH - len(cards) * (BOARD_CARD + 8) + 8) / 2
+        for i, card in enumerate(cards):
+            picture.card(left + i * (BOARD_CARD + 8), y, BOARD_CARD, card)
+
+    def draw_pot(picture: Picture, y: float) -> None:
+        amount, rest = format_money(pot or 0, currency), " in the pot"
+        bold = picture.measure(amount, 15, bold=True)
+        width = bold + picture.measure(rest, 15)
+        left = (WIDTH - width) / 2
+        picture.panel(left - 16, y - 4, width + 32, 34, 17)
+        picture.text(left, y + 18, amount, 15, bold=True)
+        picture.text(left + bold, y + 18, rest, 15)
+
+    return [
+        *([(card_height, draw_cards)] if cards else []),
+        *([(30, draw_pot)] if pot is not None else []),
+    ]
+
+
+def _beat(name: str, story: str) -> Part:
+    def draw(picture: Picture, y: float) -> None:
+        rest = picture.measure(f" {story}", 15)
+        room = INSIDE - rest  # a long name is cut, never the number
+        left = (WIDTH - min(picture.measure(name, 15, bold=True), room) - rest) / 2
+        left += picture.text(left, y + 15, name, 15, bold=True, max_width=room)
+        picture.text(left, y + 15, f" {story}", 15)
+
+    return 20, draw
+
+
+def _signature() -> Part:
+    def draw(picture: Picture, y: float) -> None:
+        name = "PokerNight"
+        width = 24 + 8 + picture.measure(name, 16, bold=True)
+        left = (WIDTH - width) / 2
+        picture.logo(left, y + 4, 24)
+        picture.text(left + 32, y + 22, name, 16, bold=True)
+
+    return 32, draw
