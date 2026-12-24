@@ -29,7 +29,7 @@ test("plan a game, see who is in, and start it on the evening", async ({ page, b
   await plan(page, await tonight(page), "Dana's place");
 
   const card = page.getByRole("article");
-  await expect(card).toContainText("Tonight");
+  await expect(page.getByText("Tonight, 1 is in")).toBeVisible();
   await expect(card).toContainText("1 in, 1 hasn't answered");
   await expect(card.getByRole("button", { name: "I'm in" })).toHaveAttribute("aria-pressed", "true");
 

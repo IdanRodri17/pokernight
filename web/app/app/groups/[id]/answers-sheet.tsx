@@ -24,6 +24,7 @@ export function AnswersSheet({
   error,
   onAnswer,
   refresh,
+  onPlan,
   onClose,
 }: {
   game: GameNight;
@@ -32,6 +33,8 @@ export function AnswersSheet({
   error: string | null;
   onAnswer: (userId: string, answer: Answer) => void;
   refresh: () => Promise<unknown>;
+  /** Plan one more, next to this one. */
+  onPlan: () => void;
   onClose: () => void;
 }) {
   const myId = useUserId();
@@ -90,9 +93,9 @@ export function AnswersSheet({
               size={38}
               className={p.answer === "out" ? "opacity-45" : ""}
             />
-            <Name className="min-w-0 flex-1 font-medium">
-              {p.user_id === myId ? "You" : p.display_name}
-            </Name>
+            <span className="min-w-0 flex-1">
+              <Name className="font-medium">{p.user_id === myId ? "You" : p.display_name}</Name>
+            </span>
             {isHost ? (
               <select
                 value={p.answer ?? ""}
@@ -121,16 +124,23 @@ export function AnswersSheet({
           <ErrorNote>{error}</ErrorNote>
         </div>
       )}
-      {game.can_edit && (
-        <div className="mt-4 flex flex-col gap-1">
+      <div className="mt-4 flex flex-col gap-1">
+        {game.can_edit && (
           <button type="button" onClick={() => setStep("change")} className={SECONDARY}>
             Change the time or place
           </button>
-          <button type="button" onClick={() => setStep("cancel")} className={QUIET}>
-            Cancel this game
+        )}
+        <div className="flex flex-wrap justify-center">
+          {game.can_edit && (
+            <button type="button" onClick={() => setStep("cancel")} className={QUIET}>
+              Cancel this game
+            </button>
+          )}
+          <button type="button" onClick={onPlan} className={QUIET}>
+            Plan another one
           </button>
         </div>
-      )}
+      </div>
     </Sheet>
   );
 }

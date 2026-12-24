@@ -4,8 +4,7 @@ import { useState } from "react";
 
 import { SECONDARY } from "@/lib/button";
 import { googleCalendarUrl } from "@/lib/calendar";
-import { ChipRow } from "@/lib/chip";
-import { countdown, formatMoment } from "@/lib/dates";
+import { formatMoment } from "@/lib/dates";
 import { ANSWERS, type Answer, type GameNight } from "@/lib/game-nights";
 import { Icon } from "@/lib/icons";
 import { ShareButton } from "@/lib/share-buttons";
@@ -21,10 +20,12 @@ export function GameCard({
   game,
   isHost,
   refresh,
+  onPlan,
 }: {
   game: GameNight;
   isHost: boolean;
   refresh: () => Promise<unknown>;
+  onPlan: () => void;
 }) {
   const myId = useUserId();
   const send = useApiSend();
@@ -32,11 +33,9 @@ export function GameCard({
   const [sheet, setSheet] = useState<"answers" | "calendar" | null>(null);
   const dismiss = () => setSheet(null);
 
-  const startsAt = new Date(game.starts_at);
-  const when = formatMoment(startsAt);
+  const when = formatMoment(new Date(game.starts_at));
   const page = `/app/groups/${game.group_id}`;
   const mine = game.players.find((p) => p.user_id === myId)?.answer;
-  const going = game.players.filter((p) => p.answer === "going");
 
   const answer = (userId: string | null, value: Answer) =>
     run(async () => {
@@ -46,10 +45,7 @@ export function GameCard({
 
   return (
     <article className="rounded-[28px] bg-panel p-5">
-      <div className="flex items-start justify-between gap-4">
-        <h2 className="text-lg leading-snug font-semibold tracking-tight">{when}</h2>
-        <span className="mt-0.5 shrink-0 text-sm text-muted">{countdown(startsAt)}</span>
-      </div>
+      <h2 className="text-lg leading-snug font-semibold tracking-tight">{when}</h2>
       {game.location && (
         <p className="mt-0.5 break-words">
           <bdi>{game.location}</bdi>
@@ -85,7 +81,6 @@ export function GameCard({
         onClick={() => setSheet("answers")}
         className="-mx-2 mt-2 flex min-h-13 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-2 text-left transition hover:bg-raised"
       >
-        {going.length > 0 && <ChipRow people={going} max={5} />}
         <span className="min-w-0 flex-1 text-[15px]">{summary(game)}</span>
         <Icon name="next" size={18} className="text-faint" />
       </button>
@@ -119,6 +114,10 @@ export function GameCard({
           error={error}
           onAnswer={answer}
           refresh={refresh}
+          onPlan={() => {
+            dismiss();
+            onPlan();
+          }}
           onClose={dismiss}
         />
       )}

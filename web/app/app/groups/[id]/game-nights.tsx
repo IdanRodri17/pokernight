@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { QUIET, SECONDARY } from "@/lib/button";
+import { SECONDARY } from "@/lib/button";
 import type { GameNight } from "@/lib/game-nights";
 import { Icon } from "@/lib/icons";
 
@@ -25,16 +25,19 @@ export function GameNights({
   return (
     <section className="flex flex-col gap-3">
       {games.map((game) => (
-        <GameCard key={game.id} game={game} isHost={isHost} refresh={refresh} />
+        <GameCard
+          key={game.id}
+          game={game}
+          isHost={isHost}
+          refresh={refresh}
+          onPlan={() => setPlanning(true)}
+        />
       ))}
-      <button
-        type="button"
-        onClick={() => setPlanning(true)}
-        className={games.length > 0 ? `${QUIET} self-center` : SECONDARY}
-      >
-        <Icon name="calendar" size={20} />
-        {games.length > 0 ? "Plan another game" : "Plan the next game"}
-      </button>
+      {games.length === 0 && (
+        <button type="button" onClick={() => setPlanning(true)} className={SECONDARY}>
+          <Icon name="calendar" size={20} /> Plan the next game
+        </button>
+      )}
       {planning && (
         <PlanSheet groupId={groupId} refresh={refresh} onClose={() => setPlanning(false)} />
       )}
