@@ -40,7 +40,7 @@ knows about you, or delete your account, at any time.
 ## How it's built
 
 ```mermaid
-flowchart LR
+flowchart TB
     phone["Phone or laptop"] -->|https| gateway["Gateway<br/>Caddy or Kubernetes"]
     gateway -->|"/"| web["web<br/>Next.js 16, React 19"]
     gateway -->|"/backend"| api["api<br/>FastAPI, SQLAlchemy 2"]
