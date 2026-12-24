@@ -1,26 +1,24 @@
-import React from "react";
 import { Composition } from "remotion";
-import { FULL_DURATION, Promo, PromoShort, SHORT_DURATION } from "./Promo";
 
-export const Root: React.FC = () => {
-  return (
-    <>
-      <Composition
-        id="Promo"
-        component={Promo}
-        durationInFrames={FULL_DURATION}
-        fps={30}
-        width={1080}
-        height={1920}
-      />
-      <Composition
-        id="PromoShort"
-        component={PromoShort}
-        durationInFrames={SHORT_DURATION}
-        fps={30}
-        width={1080}
-        height={1920}
-      />
-    </>
-  );
-};
+import { FULL, Promo, SHORT, lengthOf } from "./Promo";
+
+const SIZE = { fps: 30, width: 1080, height: 1920 };
+
+export const Root: React.FC = () => (
+  <>
+    <Composition
+      id="Promo"
+      component={Promo}
+      defaultProps={{ cut: "full" as const }}
+      durationInFrames={lengthOf(FULL)}
+      {...SIZE}
+    />
+    <Composition
+      id="PromoShort"
+      component={Promo}
+      defaultProps={{ cut: "short" as const }}
+      durationInFrames={lengthOf(SHORT)}
+      {...SIZE}
+    />
+  </>
+);

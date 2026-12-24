@@ -1,56 +1,73 @@
-import React from "react";
-import { Series } from "remotion";
-import { Hook } from "./scenes/Hook";
-import { AiWinner } from "./scenes/AiWinner";
-import { TrackNight } from "./scenes/TrackNight";
-import { SettleUp } from "./scenes/SettleUp";
-import { Progress } from "./scenes/Progress";
-import { Bankroll } from "./scenes/Bankroll";
-import { Share } from "./scenes/Share";
+import { useEffect, useState } from "react";
+import { AbsoluteFill, Sequence, cancelRender, useDelayRender } from "remotion";
+
+import { OVERLAP } from "./motion";
+import { Clock } from "./scenes/Clock";
 import { Close } from "./scenes/Close";
+import { Hook } from "./scenes/Hook";
+import { Join } from "./scenes/Join";
+import { Night } from "./scenes/Night";
+import { SettleUp } from "./scenes/SettleUp";
+import { Winner } from "./scenes/Winner";
+import { Year } from "./scenes/Year";
 
-type Scene = { component: React.FC; duration: number };
+export type Cut = { scene: React.FC; duration: number }[];
 
-// Scene timings scale to their own length (see Caption + the AiWinner/SettleUp
-// springs), so the same scenes power both cuts at any duration.
-export const FULL_SCENES: Scene[] = [
-  { component: Hook, duration: 120 },
-  { component: AiWinner, duration: 300 },
-  { component: TrackNight, duration: 300 },
-  { component: SettleUp, duration: 300 },
-  { component: Progress, duration: 300 },
-  { component: Bankroll, duration: 240 },
-  { component: Share, duration: 180 },
-  { component: Close, duration: 120 },
+/** One evening from the first chip to the year in review: 60 seconds. */
+export const FULL: Cut = [
+  { scene: Hook, duration: 150 },
+  { scene: Join, duration: 210 },
+  { scene: Night, duration: 225 },
+  { scene: Winner, duration: 255 },
+  { scene: Clock, duration: 225 },
+  { scene: SettleUp, duration: 375 },
+  { scene: Year, duration: 225 },
+  { scene: Close, duration: 135 },
 ];
 
-// ≈30s teaser — the punchiest beats: hook, the AI winner, settle-up, leaderboard,
-// bankroll, close.
-export const SHORT_SCENES: Scene[] = [
-  { component: Hook, duration: 90 },
-  { component: AiWinner, duration: 230 },
-  { component: SettleUp, duration: 160 },
-  { component: Progress, duration: 160 },
-  { component: Bankroll, duration: 160 },
-  { component: Close, duration: 100 },
+/** What people talk about, in 30 seconds. */
+export const SHORT: Cut = [
+  { scene: Hook, duration: 125 },
+  { scene: Join, duration: 130 },
+  { scene: Winner, duration: 180 },
+  { scene: SettleUp, duration: 265 },
+  { scene: Year, duration: 120 },
+  { scene: Close, duration: 80 },
 ];
 
-const total = (s: Scene[]) => s.reduce((n, x) => n + x.duration, 0);
-export const FULL_DURATION = total(FULL_SCENES);
-export const SHORT_DURATION = total(SHORT_SCENES);
+export const lengthOf = (cut: Cut) => cut.reduce((sum, { duration }) => sum + duration, 0);
 
-const SceneSeries: React.FC<{ scenes: Scene[] }> = ({ scenes }) => (
-  <Series>
-    {scenes.map((s, i) => {
-      const C = s.component;
-      return (
-        <Series.Sequence key={i} durationInFrames={s.duration}>
-          <C />
-        </Series.Sequence>
-      );
-    })}
-  </Series>
-);
+/** No frame is drawn before the font is there, also for the shekel sign and Hebrew names. */
+function useRubik() {
+  const { delayRender, continueRender } = useDelayRender();
+  const [waiting] = useState(() => delayRender("Loading Rubik"));
+  useEffect(() => {
+    Promise.all(
+      ["400", "700"].map((weight) =>
+        document.fonts.load(`${weight} 20px "Rubik Variable"`, "Aa₪ד"),
+      ),
+    )
+      .then(() => continueRender(waiting))
+      .catch(cancelRender);
+  }, [continueRender, waiting]);
+}
 
-export const Promo: React.FC = () => <SceneSeries scenes={FULL_SCENES} />;
-export const PromoShort: React.FC = () => <SceneSeries scenes={SHORT_SCENES} />;
+/** Each scene stays a moment longer, while the next one slides over it. */
+export function Promo({ cut }: { cut: "full" | "short" }) {
+  useRubik();
+  const scenes = cut === "full" ? FULL : SHORT;
+  return (
+    <AbsoluteFill className="bg-room">
+      {scenes.map(({ scene: Scene, duration }, i) => (
+        <Sequence
+          key={i}
+          name={Scene.name}
+          from={lengthOf(scenes.slice(0, i))}
+          durationInFrames={duration + OVERLAP}
+        >
+          <Scene />
+        </Sequence>
+      ))}
+    </AbsoluteFill>
+  );
+}
