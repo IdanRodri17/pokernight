@@ -50,7 +50,7 @@ export function Settings() {
         </>
       )}
 
-      <YourData />
+      <YourData isDemo={me?.is_demo ?? false} />
 
       {signOut.error && <ErrorNote>{signOut.error}</ErrorNote>}
       <button
@@ -65,7 +65,7 @@ export function Settings() {
   );
 }
 
-function YourData() {
+function YourData({ isDemo }: { isDemo: boolean }) {
   const download = useDownload();
   const { run, busy, error } = useAction();
   const [deleting, setDeleting] = useState(false);
@@ -92,12 +92,15 @@ function YourData() {
             <Icon name="download" size={18} className="text-faint" />
           </button>
         </li>
-        <li>
-          <button type="button" onClick={() => setDeleting(true)} className={row}>
-            <span className="flex-1">Delete my account</span>
-            <Icon name="trash" size={18} className="text-faint" />
-          </button>
-        </li>
+        {/* It takes a password, which a visitor never saw. A demo is deleted by itself. */}
+        {!isDemo && (
+          <li>
+            <button type="button" onClick={() => setDeleting(true)} className={row}>
+              <span className="flex-1">Delete my account</span>
+              <Icon name="trash" size={18} className="text-faint" />
+            </button>
+          </li>
+        )}
       </ul>
       {error && (
         <div className="mt-3">

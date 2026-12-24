@@ -4,6 +4,7 @@ import { Logo } from "@/lib/chip";
 import { Screen } from "@/lib/screen";
 
 import { InstallPrompt } from "../install-prompt";
+import { DemoNote } from "./demo-note";
 import { Groups } from "./groups";
 import { MyChip } from "./my-chip";
 
@@ -24,6 +25,7 @@ export default function AppHome() {
       }
       action={<MyChip />}
     >
+      <DemoNote />
       <InstallPrompt />
       <Groups />
     </Screen>

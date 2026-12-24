@@ -22,7 +22,9 @@ export default function PrivacyPage() {
 
         <Section title="What we collect">
           <p>
-            <b>Your account.</b> Your email, your name, and your password as a secure hash.
+            <b>Your account.</b> Your email, your name, and your password as a secure hash. The demo
+            needs none of that. After 24 hours it is deleted, with what you put in, as soon as somebody starts a new
+            one.
           </p>
           <p>
             <b>What you put in.</b> Tables, planned games and who comes, nights with their buy-ins,
