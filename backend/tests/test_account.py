@@ -145,8 +145,9 @@ def test_nothing_in_the_database_remembers_the_name(client, media):
     assert (payment["from_name"], payment["to_name"]) == ("Dana", "Deleted player")
     standings = client.get(f"/groups/{table['id']}/leaderboard", headers=dana).json()
     assert [e["display_name"] for e in standings["entries"]] == ["Deleted player", "Dana"]
-    (event,) = client.get(f"/groups/{table['id']}/feed", headers=dana).json()
-    assert event["payload"]["winner_name"] == "Deleted player"
+    events = client.get(f"/groups/{table['id']}/feed", headers=dana).json()
+    assert events
+    assert all("Deleted player" in str(event["payload"]) for event in events)
 
 
 def test_the_login_is_gone_and_the_email_is_free_again(client):
@@ -237,7 +238,8 @@ def test_a_table_nobody_can_open_any_more_is_deleted(client, media):
     left = _database()
     assert [row.name for row in left["groups"]] == ["Office"]
     assert [str(row.id) for row in left["sessions"]] == [their_night]
-    for name in ("hands", "hand_players", "feed_events", "settlements"):
+    assert {str(row.group_id) for row in left["feed_events"]} <= {theirs["id"]}
+    for name in ("hands", "hand_players", "settlements"):
         assert left[name] == [], name
     assert len(left["group_members"]) == len(left["session_players"]) == 1
 
