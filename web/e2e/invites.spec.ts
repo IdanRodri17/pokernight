@@ -31,7 +31,7 @@ test("a friend opens the invite, signs up and sits at the table", async ({ page,
   // Back at the invite, now with an account.
   await expect(friend.getByText("You play as Dana")).toBeVisible();
   await friend.getByRole("button", { name: "Take your seat" }).click();
-  await expect(friend.getByRole("link", { name: /^You/ })).toBeVisible();
+  await expect(friend.getByRole("link", { name: "You results" })).toBeVisible();
   await expect(friend.getByRole("link", { name: /^Idan/ })).toBeVisible();
 });
 
