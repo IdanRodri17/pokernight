@@ -10,7 +10,6 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/app",
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
     lang: "en",
     dir: "ltr",
     categories: ["sports", "social", "utilities"],

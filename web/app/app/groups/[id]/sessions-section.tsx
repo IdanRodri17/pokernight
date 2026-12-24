@@ -12,6 +12,7 @@ export type NightSummary = {
   title: string | null;
   played_on: string;
   status: string;
+  type: "cash" | "tournament";
   player_count: number;
   total_buy_ins: number;
   winner_name: string | null;
@@ -47,6 +48,7 @@ export function SessionsSection({
               <Name className="font-medium">{n.title || shortDay(n.played_on)}</Name>
               <span className="block truncate text-sm text-muted">
                 {n.title && `${shortDay(n.played_on)} · `}
+                {n.type === "tournament" && "Tournament · "}
                 {n.status !== "open" && n.winner_name ? (
                   <>
                     <bdi>{n.winner_name}</bdi> won {formatMinor(n.winner_net ?? 0, currency)}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { ICON, PRIMARY, SECONDARY } from "@/lib/button";
+import { ICON, PRIMARY, QUIET, SECONDARY } from "@/lib/button";
 import { Chip, EmptySeat } from "@/lib/chip";
 import { playedFor, weekday } from "@/lib/day";
 import { Icon } from "@/lib/icons";
@@ -31,6 +31,7 @@ import { Expenses } from "./expenses";
 import { type Night, type Player, type Write, inSeatOrder } from "./night";
 import { PlayerLine } from "./player-line";
 import { PlayerSheet } from "./player-sheet";
+import { useTournament } from "./tournament/tournament";
 
 /** A person means the sheet with their numbers. */
 type OpenSheet = Person | "cash out" | "add player" | "close anyway" | null;
@@ -154,6 +155,7 @@ export function OpenNight({
           Close the night
         </button>
       )}
+      <TournamentLink nightId={night.id} />
 
       {sheet === "cash out" && me ? (
         <Sheet title="Cash out" onClose={dismiss}>
@@ -330,6 +332,16 @@ function MyNight({
         {logHand}
       </div>
     </section>
+  );
+}
+
+/** Most nights are cash games. For the others there is a clock, on the phone that starts it. */
+function TournamentLink({ nightId }: { nightId: string }) {
+  const [tournament] = useTournament(nightId);
+  return (
+    <Link href={`/app/sessions/${nightId}/tournament`} className={tournament ? SECONDARY : QUIET}>
+      {tournament ? "Back to the tournament clock" : "Playing a tournament? Start the clock"}
+    </Link>
   );
 }
 

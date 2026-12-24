@@ -17,6 +17,7 @@ const SHAPES = {
   next: <path d="M9 5l7 7-7 7" />,
   arrow: <path d="M3 12h17M14.5 6.5L20 12l-5.5 5.5" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3.5" />,

@@ -23,6 +23,7 @@ from app.routers import (
     public,
     recap,
     sessions,
+    tournaments,
 )
 
 app = FastAPI(title="PokerNight API", version="0.1.0")
@@ -44,6 +45,7 @@ app.include_router(game_nights.router)
 app.include_router(sessions.router)
 app.include_router(expenses.router)
 app.include_router(leaderboard.router)
+app.include_router(tournaments.router)
 app.include_router(me.router)
 app.include_router(recap.router)
 app.include_router(hands.router)

@@ -20,6 +20,7 @@ export type Night = {
   played_on: string;
   started_at: string;
   status: string;
+  type: "cash" | "tournament";
   is_host: boolean;
   can_rename: boolean;
   players: Player[];

@@ -22,6 +22,7 @@ from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin
 from app.models.types import GUID
 
 TYPE_CASH = "cash"
+TYPE_TOURNAMENT = "tournament"
 STATUS_OPEN = "open"
 STATUS_SETTLING = "settling"
 STATUS_CLOSED = "closed"
