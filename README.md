@@ -6,6 +6,8 @@
 PokerNight runs a home poker game. It keeps track of who bought in for how much, works
 out who pays whom at the end, and remembers who has really been winning all year.
 
+Built by [Idan Rodrigez](https://www.linkedin.com/in/idanrodrigez/).
+
 ## What it does
 
 - **The night.** Everybody enters their own buy-ins and chips on their own phone. Friends
