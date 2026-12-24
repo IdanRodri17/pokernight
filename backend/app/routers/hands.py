@@ -244,14 +244,13 @@ def create_hand(
                 equity_by_street=equities[i],
             )
         )
-    winner = next((p for p in body.players if p.won), None)
     feed.emit(
         db,
         group_id,
         feed.TYPE_HAND_LOGGED,
         {
             "hand_id": str(hand.id),
-            "winner_name": winner.name if winner else None,
+            "winners": [feed.winner(p.user_id, p.name) for p in body.players if p.won],
             "winning_hand": body.winning_hand,
             "pot": body.pot,
         },

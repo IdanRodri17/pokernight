@@ -3,6 +3,7 @@
 import { getSession, useSession } from "next-auth/react";
 import { useCallback, useState } from "react";
 import useSWR, { type SWRConfiguration } from "swr";
+import useSWRInfinite, { type SWRInfiniteConfiguration } from "swr/infinite";
 
 import { apiFetch } from "@/lib/api";
 import { apiError } from "@/lib/api-error";
@@ -42,6 +43,13 @@ export async function apiRequest<T>(
 /** Network and server errors may pass; what a 4xx says is final. */
 export const worthRetrying = (err: ApiError) => err.status === 0 || err.status >= 500;
 
+const DEFAULTS = {
+  // Opening a screen always asks again. By default SWR skips that for two seconds,
+  // so closing a night and going straight back showed the old leaderboard.
+  dedupingInterval: 0,
+  shouldRetryOnError: worthRetrying,
+};
+
 /**
  * Load an authenticated GET endpoint, e.g. `useApi<Group>(`/groups/${id}`)`.
  * Pass `null` to wait until something is known. Data refreshes when the user
@@ -54,14 +62,43 @@ export function useApi<T>(path: string | null, options?: SWRConfiguration<T, Api
   return useSWR<T, ApiError>(
     path && token ? [path, token] : null,
     ([p, t]: [string, string]) => apiRequest<T>(p, t),
-    {
-      // Opening a screen always asks again. By default SWR skips that for two seconds,
-      // so closing a night and going straight back showed the old leaderboard.
-      dedupingInterval: 0,
-      shouldRetryOnError: worthRetrying,
-      ...options,
-    },
+    { ...DEFAULTS, ...options },
   );
+}
+
+/** Load a long list page by page. The API takes `limit`, and as `cursor` the id of the
+ *  last row the screen already has. */
+export function useApiPages<T extends { id: string }>(
+  path: string,
+  pageSize: number,
+  options?: SWRInfiniteConfiguration<T[], ApiError>,
+) {
+  const { data: session } = useSession();
+  const token = session?.accessToken;
+  const {
+    data: pages,
+    error,
+    size,
+    setSize,
+    mutate,
+  } = useSWRInfinite<T[], ApiError>(
+    (_: number, previous: T[] | null) => {
+      if (!token || (previous && previous.length < pageSize)) return null;
+      const query = new URLSearchParams({ limit: String(pageSize) });
+      if (previous) query.set("cursor", previous[previous.length - 1].id);
+      return [`${path}?${query}`, token];
+    },
+    ([p, t]: [string, string]) => apiRequest<T[]>(p, t),
+    { ...DEFAULTS, ...options },
+  );
+  return {
+    rows: pages?.flat(),
+    error,
+    mutate,
+    hasMore: pages?.at(-1)?.length === pageSize,
+    loadingMore: pages !== undefined && pages.length < size,
+    loadMore: () => setSize(size + 1),
+  };
 }
 
 /** Returns `send(method, path, body?)` for writes. Throws an ApiError on failure. */

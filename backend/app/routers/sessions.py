@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app.services.feed as feed
 from app.database import get_db
 from app.deps import get_current_user
 from app.models.group import ROLE_HOST, STATUS_ACTIVE, Group, GroupMember
@@ -455,6 +456,12 @@ def close_session(
 
     session.status = STATUS_CLOSED
     session.closed_at = datetime.now(UTC)
+    results = [
+        (sp.user_id, names.get(sp.user_id, "Unknown"), sp.cash_out - buy_by_user[sp.user_id])
+        for sp in players
+        if sp.cash_out is not None
+    ]
+    feed.emit_session_result(db, session, results, total_buy)
     if override and (unreported or difference != 0):
         note = f"[Closed with override by {user.display_name} (off by {difference})]"
         session.notes = f"{session.notes}\n{note}" if session.notes else note
