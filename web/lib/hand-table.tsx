@@ -40,6 +40,10 @@ export function HandTable({
 export const seatName = (seat: number) => `Player ${seat + 1}`;
 const seatNumber = (name: string) => name.match(/^Player (\d+)$/)?.[1];
 
+/** When somebody leaves, whoever has no name moves up: "Player 3" is now "Player 2". */
+export const renumber = <S extends { name: string }>(seats: S[]): S[] =>
+  seats.map((seat, i) => (seatNumber(seat.name) ? { ...seat, name: seatName(i) } : seat));
+
 /** Anybody at a showdown. Without a name they carry the number of their seat. */
 export function SeatChip({ id, name, size }: { id?: string | null; name: string; size: number }) {
   const number = seatNumber(name);
