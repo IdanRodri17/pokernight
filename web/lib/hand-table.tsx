@@ -94,12 +94,12 @@ export function HandSeat({
         <button
           type="button"
           onClick={onName}
-          className="flex min-w-44 flex-1 items-center gap-3 rounded-2xl"
+          className="flex min-w-40 flex-1 items-center gap-3 rounded-2xl"
         >
           {who}
         </button>
       ) : (
-        <div className="flex min-w-44 flex-1 items-center gap-3">{who}</div>
+        <div className="flex min-w-40 flex-1 items-center gap-3">{who}</div>
       )}
       <div className="flex min-w-0 gap-1.5 *:min-w-0 *:shrink">{children}</div>
     </div>

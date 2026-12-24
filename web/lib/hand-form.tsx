@@ -8,6 +8,7 @@ import { ON_CLOTH, PRIMARY, SMALL } from "@/lib/button";
 import type { Slot } from "@/lib/card-slots";
 import { DealPicker, DealTable } from "@/lib/deal-table";
 import { Field, INPUT } from "@/lib/field";
+import { GameChoice, type GameType } from "@/lib/games";
 import { SeatChip, seatName } from "@/lib/hand-table";
 import { Icon } from "@/lib/icons";
 import { toInput, toMinor } from "@/lib/money";
@@ -17,7 +18,6 @@ import type { Person } from "@/lib/people";
 import { PhotoButton, PhotoDoubts, ReadingPhoto } from "@/lib/photo";
 import { readPhoto } from "@/lib/read-photo";
 import { type Back, ClothScreen } from "@/lib/screen";
-import { MAX_SEATS } from "@/lib/seats";
 import { ErrorNote } from "@/lib/states";
 import { TAGS } from "@/lib/tags";
 import { Toggle } from "@/lib/toggle";
@@ -36,6 +36,7 @@ export type HandPlayer = Seat & {
 
 /** What people write down about a hand. */
 export type HandDraft = {
+  game_type: GameType;
   board: string[];
   players: HandPlayer[];
   tags: string[];
@@ -47,6 +48,7 @@ export type HandDraft = {
 };
 
 export const EMPTY_HAND: HandDraft = {
+  game_type: "holdem",
   board: [],
   players: [],
   tags: [],
@@ -97,19 +99,19 @@ export function HandForm({
 
   const deal = useDeal(
     { board: start.board, hands: start.players.map((p) => p.hole_cards) },
-    { first: start.board.length ? null : { row: 0, index: 0 } },
+    { game: start.game_type, first: start.board.length ? null : { row: 0, index: 0 } },
   );
   const [seats, setSeats] = useState<Seat[]>(start.players);
   const [naming, setNaming] = useState<number | null>(null);
 
   // What was stored belongs to the cards it was stored with, and so does a winner
   // chosen by hand: other cards, and the showdown decides again.
-  const cards = JSON.stringify(deal.table);
+  const cards = JSON.stringify([deal.game, deal.table]);
   const [stored] = useState({ cards, made: start.players.map((p) => p.hand_description) });
   const [chosen, setChosen] = useState(() =>
     start.players.some((p) => p.won) ? { cards, won: start.players.map((p) => p.won) } : null,
   );
-  const showdown = useShowdown(deal.table);
+  const showdown = useShowdown(deal);
   const byHand = chosen?.cards === cards;
   const won = byHand ? chosen.won : showdown.seats.map((seat) => seat?.won ?? false);
   const made = seats.map(
@@ -131,6 +133,12 @@ export function HandForm({
   function select(slot: Slot) {
     if (!deal.slot) setBefore(result);
     deal.select(slot);
+  }
+
+  function changeGame(game: GameType) {
+    if (!deal.slot) setBefore(result);
+    setDoubts(null);
+    deal.changeGame(game);
   }
 
   function readTable(file: File) {
@@ -161,6 +169,7 @@ export function HandForm({
     const winningHands = new Set(made.filter((_, i) => won[i]));
     saving.run(async () => {
       const { id } = await save({
+        game_type: deal.game,
         board: deal.table.board,
         players: seats.map((seat, i) => ({
           ...seat,
@@ -185,6 +194,7 @@ export function HandForm({
     <ClothScreen
       cloth={clothFor(groupId ?? "personal")}
       title={title}
+      subtitle={<GameChoice game={deal.game} onChange={changeGame} />}
       back={back}
       pinned={deal.slot !== null && !photo.busy}
       top={
@@ -199,7 +209,7 @@ export function HandForm({
             onName: () => setNaming(i),
           }))}
         >
-          {seats.length < MAX_SEATS && (
+          {!deal.full && (
             <button
               type="button"
               onClick={() => {
@@ -221,9 +231,11 @@ export function HandForm({
           {photo.error && <ErrorNote>{photo.error}</ErrorNote>}
           {deal.slot ? (
             <DealPicker deal={deal} names={seats.map((seat) => seat.name)}>
-              <PhotoButton onPhoto={readTable} className={SMALL}>
-                Use a photo
-              </PhotoButton>
+              {deal.game === "holdem" && (
+                <PhotoButton onPhoto={readTable} className={SMALL}>
+                  Use a photo
+                </PhotoButton>
+              )}
             </DealPicker>
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-6">
@@ -236,7 +248,7 @@ export function HandForm({
                   {showdown.busy
                     ? "Comparing the cards…"
                     : before && result && before !== result
-                      ? `The new cards change that: ${result}, not ${before}.`
+                      ? `Now it's ${result}, not ${before}.`
                       : !result
                         ? "Tap whoever took the pot, or two people who split it."
                         : byHand

@@ -23,7 +23,7 @@ test("log a hand by tapping the cards, and the app says who won", async ({ page 
   // I had misread one of his aces.
   await page.getByRole("button", { name: "Moshe, card 1: A of hearts" }).click();
   await deal(page, "4H");
-  await expect(page.getByText("The new cards change that: Idan, not Moshe.")).toBeVisible();
+  await expect(page.getByText("Now it's Idan, not Moshe.")).toBeVisible();
 
   await page.getByLabel("How big was the pot?").fill("240");
   await page.getByRole("button", { name: "Bad beat" }).click();
