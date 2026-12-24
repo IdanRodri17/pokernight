@@ -172,6 +172,11 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+One test forgets its password and reads the email. For that, start the API with
+`SMTP_HOST=localhost`, `SMTP_PORT=1025` and `MAIL_FROM=noreply@example.com`, and the tests
+with `E2E_SMTP_PORT=1025`. Otherwise the test is skipped, and the API writes its emails to
+the log.
+
 ## More
 
 - [`DEPLOY.md`](./DEPLOY.md): how to run it on Render or on your own server

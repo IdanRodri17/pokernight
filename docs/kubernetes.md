@@ -26,7 +26,7 @@ The app was run this way on Kubernetes 1.37, the exam's version: tasks 2 to 12 o
 
 - Only the database has data you must not lose. Both apps can run as many copies as you like.
 - `/backend` on your domain goes to the API **as it is**, with the prefix. Everything else goes to the web app, `/api` included: that is where logging in happens.
-- The API calls PokerVision over HTTPS to read photos. The web app needs only the API.
+- The API calls PokerVision over HTTPS to read photos, and the mail server if there is one. The web app needs only the API.
 
 ### Settings
 
@@ -38,6 +38,11 @@ The app was run this way on Kubernetes 1.37, the exam's version: tasks 2 to 12 o
 | `CORS_ORIGINS` | `https://your-domain` |  |
 | `ROOT_PATH` | `/backend` |  |
 | `FORWARDED_ALLOW_IPS` | the addresses your gateway's pods can have (task 10) |  |
+| `SMTP_HOST` | optional, for example `smtp.resend.com`: the mail server for forgotten passwords. Without it the login page doesn't offer a new one |  |
+| `SMTP_PORT` | `587` if you leave it out. 465 and 2465 are encrypted from the start |  |
+| `SMTP_USER` | for Resend: `resend` |  |
+| `SMTP_PASSWORD` | for Resend: an API key | yes |
+| `MAIL_FROM` | needed with `SMTP_HOST`: the sender, such as `noreply@your-domain` |  |
 | `METRICS_PORT` | optional, for example `9000`: Prometheus metrics at `/metrics` on this port |  |
 
 | Web | Value | Secret? |

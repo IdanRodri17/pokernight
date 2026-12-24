@@ -64,6 +64,10 @@ export default function PrivacyPage() {
             Cards are read by an external service (PokerVision), which uses the photo for nothing
             else.
           </p>
+          <p>
+            If you ask for a new password, an email service (Resend) sends you the link. For that it
+            gets your email address, and nothing else about you.
+          </p>
         </Section>
 
         <Section title="Your choices">

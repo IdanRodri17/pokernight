@@ -79,6 +79,7 @@ openssl rand -hex 32   # use for API_JWT_SECRET
 openssl rand -hex 32   # use for AUTH_SECRET
 # then edit .env.prod and set DOMAIN, ACME_EMAIL, POSTGRES_PASSWORD,
 # API_JWT_SECRET, AUTH_SECRET.   (.env.prod is gitignored — never commit it.)
+# The mail server is optional: see "Emails for a forgotten password" below.
 
 # 4. Build and start
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
@@ -89,6 +90,25 @@ minute, open `https://your-domain` — sign up and you're live.
 
 > Migrations run automatically: the API container runs `alembic upgrade heads` on
 > every start (see `backend/entrypoint.sh`).
+
+### Emails for a forgotten password
+
+"Forgot your password?" on the login page needs a mail server. Without one the link stays
+hidden, and everything else works. Any SMTP server will do. With
+[Resend](https://resend.com), which is free for 100 emails a day and 3,000 a month
+(December 2026):
+
+1. Create an account and add your domain. Resend shows you a few DNS records; add them
+   where you manage the domain, and wait until the domain is verified.
+2. Create an API key. One that may only send emails is enough.
+3. In `.env.prod`, uncomment the `SMTP_…` lines and `MAIL_FROM`. The API key is the
+   `SMTP_PASSWORD`, and `MAIL_FROM` is any address on that domain.
+4. Run the `up -d` command again, and try it with your own account.
+
+No email? Look for `Couldn't send the email` in the log of the API: it says why. If it
+timed out, your host may block the usual mail ports. Resend also listens on 2465 and 2587.
+
+On Render, set the same five settings on **pokernight-api**.
 
 ### Operating it
 
@@ -127,8 +147,9 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml down
   idle; subsequent reads are fast. This is expected, not a deploy problem.
 - **Changing the domain**: update `DOMAIN` in `.env.prod` and re-run the `up -d` command.
 - **Limits.** In production the API allows 10 wrong passwords per account every 15
-  minutes, and 30 sign-ups and 30 photos per address every hour. They are counted in
-  memory, so a restart forgets them.
+  minutes, and 30 sign-ups and 30 photos per address every hour. For a new
+  password it takes 5 requests per account and 20 per address every hour. All of it is
+  counted in memory, so a restart forgets it.
 - **Logs** of the API are JSON, one line per request. The `X-Request-ID` header of an
   answer finds its line.
 - **Firewall**: only 80/443 need to be public. Postgres, the API, and the web
