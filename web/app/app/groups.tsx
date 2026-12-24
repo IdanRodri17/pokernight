@@ -19,6 +19,8 @@ import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useMyCurrency } from "@/lib/use-my-currency";
 import { useUserId } from "@/lib/use-user-id";
 
+import { SeasonalRecapCard } from "./recap/recap-card";
+
 type Group = {
   id: string;
   name: string;
@@ -78,6 +80,8 @@ export function Groups() {
             </section>
           ),
       )}
+
+      <SeasonalRecapCard />
 
       {groups.length === 0 ? (
         <Empty title="Where do you play?">

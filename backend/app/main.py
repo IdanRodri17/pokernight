@@ -21,6 +21,7 @@ from app.routers import (
     me,
     odds,
     public,
+    recap,
     sessions,
 )
 
@@ -44,6 +45,7 @@ app.include_router(sessions.router)
 app.include_router(expenses.router)
 app.include_router(leaderboard.router)
 app.include_router(me.router)
+app.include_router(recap.router)
 app.include_router(hands.router)
 app.include_router(odds.router)
 app.include_router(feed.router)
