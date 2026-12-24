@@ -34,7 +34,7 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> User:
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.is_guest:  # a guest has no login, or not any more
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )

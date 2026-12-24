@@ -2,7 +2,7 @@
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -27,6 +27,8 @@ def client():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    # Postgres always checks foreign keys, SQLite only when asked.
+    event.listen(engine, "connect", lambda db, _: db.execute("PRAGMA foreign_keys = ON"))
     TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
 

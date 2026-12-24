@@ -33,6 +33,19 @@ class UserUpdate(BaseModel):
     currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
 
 
+class TableHandover(BaseModel):
+    table: str
+    new_host: str | None  # nobody else has an account: the table is deleted too
+
+
+class AccountDeletionPreview(BaseModel):
+    tables: list[TableHandover]
+
+
+class AccountDeletion(BaseModel):
+    password: str = Field(max_length=200)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
