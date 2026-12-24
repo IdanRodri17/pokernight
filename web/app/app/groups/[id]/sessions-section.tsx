@@ -1,96 +1,76 @@
-"use client";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import type { SWRResponse } from "swr";
 
-import { today } from "@/lib/dates";
-import { formatMinor } from "@/lib/money";
-import { ErrorNote } from "@/lib/states";
-import { useAction, useApi, useApiSend } from "@/lib/use-api";
+import { shortDay } from "@/lib/day";
+import { formatMinor, netClass, netLabel } from "@/lib/money";
+import { Name } from "@/lib/name";
+import { Empty, ErrorNote, Loading } from "@/lib/states";
+import type { ApiError } from "@/lib/use-api";
 
-type SessionSummary = {
+export type NightSummary = {
   id: string;
   title: string | null;
   played_on: string;
   status: string;
   player_count: number;
   total_buy_ins: number;
+  winner_name: string | null;
+  winner_net: number | null;
+  my_net: number | null;
 };
 
 export function SessionsSection({
-  groupId,
+  nights: { data: nights, error },
   currency,
 }: {
-  groupId: string;
+  nights: SWRResponse<NightSummary[], ApiError>;
   currency: string;
 }) {
-  const router = useRouter();
-  const { data: sessions, error } = useApi<SessionSummary[]>(`/groups/${groupId}/sessions`);
-  const send = useApiSend();
-  const { run, busy, error: createError } = useAction();
-
-  function newSession() {
-    run(async () => {
-      const session = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {
-        played_on: today(),
-      });
-      router.push(`/app/sessions/${session.id}`);
-    });
+  if (error) return <ErrorNote>{error.message}</ErrorNote>;
+  if (!nights) return <Loading />;
+  if (nights.length === 0) {
+    return (
+      <Empty title="No nights yet">
+        Start one when you sit down to play. Everybody adds their own buy-ins from their phone.
+      </Empty>
+    );
   }
-
   return (
-    <section>
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-neutral-400">Sessions</h2>
-        <button
-          onClick={newSession}
-          disabled={busy}
-          className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
-        >
-          + New session
-        </button>
-      </div>
-      {createError && (
-        <div className="mb-2">
-          <ErrorNote>{createError}</ErrorNote>
-        </div>
-      )}
-      {error ? (
-        <ErrorNote>{error.message}</ErrorNote>
-      ) : !sessions ? (
-        <p className="text-sm text-neutral-600">Loading…</p>
-      ) : sessions.length === 0 ? (
-        <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">
-          No sessions yet — start one when you sit down to play.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {sessions.map((s) => (
-            <li key={s.id}>
-              <Link
-                href={`/app/sessions/${s.id}`}
-                className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
-              >
-                <span>
-                  <span className="font-medium">{s.title || s.played_on}</span>
-                  <span className="ml-2 text-xs text-neutral-500">
-                    {s.player_count} players · {formatMinor(s.total_buy_ins, currency)}
-                  </span>
+    <ul className="-mx-2 flex flex-col">
+      {nights.map((n) => (
+        <li key={n.id}>
+          <Link
+            href={`/app/sessions/${n.id}`}
+            className="flex items-center gap-4 rounded-2xl px-2 py-3 transition hover:bg-panel"
+          >
+            <span className="min-w-0 flex-1">
+              <Name className="font-medium">{n.title || shortDay(n.played_on)}</Name>
+              <span className="block truncate text-sm text-muted">
+                {n.title && `${shortDay(n.played_on)} · `}
+                {n.status !== "open" && n.winner_name ? (
+                  <>
+                    <bdi>{n.winner_name}</bdi> won {formatMinor(n.winner_net ?? 0, currency)}
+                  </>
+                ) : (
+                  `${n.player_count} ${n.player_count === 1 ? "player" : "players"}, ${formatMinor(n.total_buy_ins, currency)} in`
+                )}
+              </span>
+            </span>
+            {n.status === "open" ? (
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <span className="size-2 rounded-full bg-up" /> Playing
+              </span>
+            ) : (
+              n.my_net !== null && (
+                <span className={`font-semibold tabular-nums ${netClass(n.my_net)}`}>
+                  <span className="sr-only">You: </span>
+                  {netLabel(n.my_net, currency)}
                 </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                    s.status === "open"
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-neutral-700/40 text-neutral-400"
-                  }`}
-                >
-                  {s.status}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+              )
+            )}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

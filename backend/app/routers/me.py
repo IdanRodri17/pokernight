@@ -133,12 +133,8 @@ def delete_entry(
     db.commit()
 
 
-def _manual_results(
-    db: Session, user_id: uuid.UUID, start: date | None
-) -> list[BankrollResult]:
-    q = select(PersonalEntry).where(PersonalEntry.user_id == user_id)
-    if start is not None:
-        q = q.where(PersonalEntry.played_on >= start)
+def _manual_results(db: Session, user: User) -> list[BankrollResult]:
+    q = select(PersonalEntry).where(PersonalEntry.user_id == user.id)
     return [
         BankrollResult(
             played_on=e.played_on,
@@ -147,14 +143,13 @@ def _manual_results(
             source=SOURCE_MANUAL,
             ref_id=e.id,
             duration_min=e.duration_min,
+            currency=user.currency,
         )
         for e in db.scalars(q).all()
     ]
 
 
-def _group_results(
-    db: Session, user_id: uuid.UUID, start: date | None
-) -> list[BankrollResult]:
+def _group_results(db: Session, user_id: uuid.UUID) -> list[BankrollResult]:
     """The user's net from each CLOSED group session they played (a reported
     cash-out). Pulled live — never copied into personal_entries."""
     players = db.scalars(
@@ -179,54 +174,63 @@ def _group_results(
     ).all():
         buy_total[b.session_id] += b.amount
 
-    # An untitled session falls back to its group's name (e.g. "Idan's group")
-    # rather than a generic label.
-    group_names: dict[uuid.UUID, str] = {}
+    # A night counts at its table, unless somebody wrote down where it was. Its title
+    # is no place: "Hanukkah special" would show up as one with a single game.
     group_ids = {s.group_id for s in sessions.values()}
-    if group_ids:
-        group_names = {
-            g.id: g.name
-            for g in db.scalars(select(Group).where(Group.id.in_(group_ids))).all()
-        }
+    groups = {g.id: g for g in db.scalars(select(Group).where(Group.id.in_(group_ids)))}
 
     results: list[BankrollResult] = []
     for sp in players:
         session = sessions.get(sp.session_id)
         if session is None:  # not closed
             continue
-        if start is not None and session.played_on < start:
-            continue
+        group = groups[session.group_id]
         results.append(
             BankrollResult(
                 played_on=session.played_on,
-                location=(
-                    session.title
-                    or session.location
-                    or group_names.get(session.group_id)
-                    or "Group game"
-                ),
+                location=session.location or group.name,
                 net=sp.cash_out - buy_total.get(sp.session_id, 0),
                 source=SOURCE_GROUP,
                 ref_id=session.id,
                 duration_min=None,
+                currency=group.currency,
+                title=session.title,
+                group_id=group.id,
             )
         )
     return results
 
 
+def _results(
+    db: Session, user: User, range: Range, currency: str | None
+) -> tuple[str, list[str], list[BankrollResult]]:
+    """The results in one currency, because shekels and dollars don't add up. Without
+    a choice it is the user's own, or the one they actually played in."""
+    # Two disjoint sources; manual entries and group sessions never overlap.
+    everything = _manual_results(db, user) + _group_results(db, user.id)
+    currencies = sorted(
+        {r.currency for r in everything} or {user.currency},
+        key=lambda c: (c != user.currency, c),
+    )
+    shown = currency.upper() if currency else currencies[0]
+    start = _range_start(range) or date.min
+    results = [r for r in everything if r.currency == shown and r.played_on >= start]
+    return shown, currencies, results
+
+
 @router.get("/bankroll", response_model=BankrollOut)
 def bankroll(
     range: Range = "all",
+    currency: str | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BankrollOut:
-    start = _range_start(range)
-    # Two disjoint sources; manual entries and group sessions never overlap.
-    results = _manual_results(db, user.id, start) + _group_results(db, user.id, start)
+    shown, currencies, results = _results(db, user, range, currency)
     stats = aggregate(results)
     return BankrollOut(
         range=range,
-        currency=user.currency,
+        currency=shown,
+        currencies=currencies,
         total_net=stats.total_net,
         sessions_count=stats.sessions_count,
         win_rate=stats.win_rate,
@@ -246,7 +250,9 @@ def bankroll(
         timeline=[
             BankrollTimelineItem(
                 date=r.played_on,
+                title=r.title,
                 location=r.location,
+                group_id=r.group_id,
                 net=r.net,
                 source=r.source,
                 ref_id=r.ref_id,
@@ -267,28 +273,29 @@ def _csv_safe(value: str) -> str:
 @router.get("/bankroll/export.csv")
 def export_bankroll_csv(
     range: Range = "all",
+    currency: str | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """Download the bankroll as a CSV ledger (oldest first, with a running total)."""
-    start = _range_start(range)
-    results = _manual_results(db, user.id, start) + _group_results(db, user.id, start)
+    shown, _, results = _results(db, user, range, currency)
     stats = aggregate(results)
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Date", "Location", "Source", "Net", "Running total", "Currency"])
+    writer.writerow(["Date", "Night", "Location", "Source", "Net", "Running total", "Currency"])
     running = 0
     for r in sorted(stats.timeline, key=lambda x: x.played_on):
         running += r.net
         writer.writerow(
             [
                 r.played_on.isoformat(),
+                _csv_safe(r.title or ""),
                 _csv_safe(r.location),
                 r.source,
                 f"{r.net / 100:.2f}",
                 f"{running / 100:.2f}",
-                _csv_safe(user.currency),
+                _csv_safe(shown),
             ]
         )
 

@@ -3,184 +3,123 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { WINNER_SEAT } from "@/lib/felt";
+import { Chip } from "@/lib/chip";
+import { Icon } from "@/lib/icons";
 import { netClass, netLabel } from "@/lib/money";
+import { Name } from "@/lib/name";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
-import { ErrorNote } from "@/lib/states";
+import { Empty, ErrorNote, Loading } from "@/lib/states";
 import { useApi } from "@/lib/use-api";
 
-export type LeaderboardEntry = {
+type Entry = {
   user_id: string;
   display_name: string;
-  is_guest: boolean;
   is_me: boolean;
   net_profit: number;
-  biggest_night: number | null;
   sessions_played: number;
-  wins: number;
   win_rate: number | null;
-  total_buy_in_volume: number;
-  most_rebuys: number;
   current_streak: number;
 };
 
-type Board = {
-  group_id: string;
-  currency: string;
-  range: string;
-  entries: LeaderboardEntry[];
-};
-
-type SortKey = "net_profit" | "win_rate" | "sessions_played" | "current_streak";
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: "net_profit", label: "Net" },
-  { key: "win_rate", label: "Win %" },
-  { key: "sessions_played", label: "Games" },
+const SORTS = [
+  { key: "net_profit", label: "Money" },
+  { key: "win_rate", label: "Nights won" },
+  { key: "sessions_played", label: "Nights played" },
   { key: "current_streak", label: "Streak" },
-];
+] as const;
 
-export function streakBadge(streak: number) {
-  if (streak >= 3)
-    return (
-      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-        🔥 {streak}W
-      </span>
-    );
-  if (streak <= -3)
-    return (
-      <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-semibold text-red-300">
-        🥶 {-streak}L
-      </span>
-    );
-  return null;
+type Sort = (typeof SORTS)[number]["key"];
+
+/** "4 in a row" from three nights on; shorter runs are luck. */
+export function Streak({ nights }: { nights: number }) {
+  if (Math.abs(nights) < 3) return null;
+  return (
+    <span className={`inline-flex items-center gap-1 ${nights > 0 ? "text-up" : "text-down"}`}>
+      {nights > 0 && <Icon name="flame" size={15} />}
+      {nights > 0 ? `${nights} won in a row` : `${-nights} lost in a row`}
+    </span>
+  );
 }
 
-export function streakText(streak: number): string {
-  if (streak > 0) return `${streak}W streak`;
-  if (streak < 0) return `${-streak}L streak`;
-  return "—";
-}
-
-export function Leaderboard({
-  groupId,
-  currency,
-}: {
-  groupId: string;
-  currency: string;
-}) {
+export function Leaderboard({ groupId, currency }: { groupId: string; currency: string }) {
   const [range, setRange] = useState<Range>("all");
-  const [sort, setSort] = useState<SortKey>("net_profit");
-  const { data: board, error } = useApi<Board>(
+  const [sort, setSort] = useState<Sort>("net_profit");
+  const { data: board, error } = useApi<{ entries: Entry[] }>(
     `/groups/${groupId}/leaderboard?range=${range}`,
     { keepPreviousData: true },
   );
 
-  const entries = board
-    ? [...board.entries].sort((x, y) => {
-        const av = x[sort] ?? -Infinity;
-        const bv = y[sort] ?? -Infinity;
-        return (bv as number) - (av as number);
-      })
-    : [];
-
-  // The chip leader (most up) wears gold wherever they land in the current sort.
-  const top = entries.reduce<LeaderboardEntry | null>(
-    (best, e) => (best === null || e.net_profit > best.net_profit ? e : best),
-    null,
+  const entries = [...(board?.entries ?? [])].sort(
+    (a, b) => (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity),
   );
-  const leaderId = top && top.net_profit > 0 ? top.user_id : null;
+  // Whoever won the most wears gold, wherever they land in the chosen order.
+  const best = Math.max(0, ...entries.map((e) => e.net_profit));
 
   return (
-    <section>
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-neutral-400">Leaderboard</h2>
-        <RangeToggle range={range} onChange={setRange} />
-      </div>
-
-      {board && board.entries.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1">
-          <span className="mr-1 self-center text-[11px] text-neutral-600">Sort by</span>
-          {SORTS.map((s) => (
-            <button
-              key={s.key}
-              onClick={() => setSort(s.key)}
-              className={`rounded-md border px-2 py-0.5 text-[11px] transition ${
-                sort === s.key
-                  ? "border-neutral-600 text-neutral-200"
-                  : "border-neutral-800 text-neutral-500 hover:text-neutral-300"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      )}
-
+    <section className="flex flex-col gap-3">
+      <RangeToggle range={range} onChange={setRange} />
       {error ? (
         <ErrorNote>{error.message}</ErrorNote>
       ) : !board ? (
-        <p className="text-sm text-neutral-600">Loading…</p>
+        <Loading />
       ) : entries.length === 0 ? (
-        <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">
-          No results yet — close a session and the leaderboard fills in.
-        </p>
+        <Empty title={range === "all" ? "Nobody has won anything yet" : "No nights in this period"}>
+          Close a night, and everyone&apos;s result shows up here.
+        </Empty>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {entries.map((e, i) => {
-            const isLeader = e.user_id === leaderId;
-            return (
-            <li key={e.user_id}>
-              <Link
-                href={`/app/groups/${groupId}/members/${e.user_id}`}
-                className={`flex items-center justify-between rounded-lg px-4 py-3 transition hover:border-neutral-700 ${
-                  isLeader
-                    ? ""
-                    : `border ${
-                        e.is_me
-                          ? "border-emerald-700/50 bg-emerald-500/5"
-                          : "border-neutral-800 bg-neutral-900/60"
-                      }`
-                }`}
-                style={isLeader ? WINNER_SEAT : undefined}
-              >
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2">
-                    <span className="w-4 shrink-0 text-right text-xs text-neutral-500">
+        <>
+          <label className="flex items-center justify-end gap-1 text-sm text-muted">
+            Sorted by
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="min-h-10 rounded-lg bg-room font-medium text-ivory"
+            >
+              {SORTS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ol className="flex flex-col gap-1">
+            {entries.map((e, i) => {
+              const gold = best > 0 && e.net_profit === best;
+              return (
+                <li key={e.user_id}>
+                  <Link
+                    href={`/app/groups/${groupId}/members/${e.user_id}`}
+                    className={`flex items-center gap-3 px-3 transition ${
+                      gold ? "foil mb-1 rounded-3xl py-4" : "rounded-2xl py-2.5 hover:bg-panel"
+                    }`}
+                  >
+                    <span
+                      className={`w-4 text-center text-sm font-medium tabular-nums ${gold ? "" : "text-faint"}`}
+                    >
                       {i + 1}
                     </span>
-                    <span className={`truncate font-medium ${isLeader ? "text-amber-100" : ""}`}>
-                      {e.display_name}
-                    </span>
-                    {isLeader && <span aria-label="chip leader">🏆</span>}
-                    {e.is_me && (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
-                        You
+                    <Chip id={e.user_id} name={e.display_name} size={gold ? 48 : 40} />
+                    <span className="min-w-0 flex-1">
+                      <Name className="font-medium">{e.is_me ? "You" : e.display_name}</Name>
+                      <span
+                        className={`flex flex-wrap gap-x-2 text-sm ${gold ? "" : "text-muted"}`}
+                      >
+                        {e.sessions_played} {e.sessions_played === 1 ? "night" : "nights"}
+                        {e.win_rate !== null && `, won ${Math.round(e.win_rate * 100)}%`}
+                        {!gold && <Streak nights={e.current_streak} />}
                       </span>
-                    )}
-                    {e.is_guest && (
-                      <span className="rounded-full bg-neutral-700/50 px-2 py-0.5 text-[10px] font-semibold uppercase text-neutral-300">
-                        Guest
-                      </span>
-                    )}
-                    {streakBadge(e.current_streak)}
-                  </span>
-                  <span className="ml-6 mt-1 flex gap-3 text-xs text-neutral-500">
-                    <span>{e.sessions_played} games</span>
-                    <span>
-                      {e.win_rate === null
-                        ? "—"
-                        : `${Math.round(e.win_rate * 100)}% win`}
                     </span>
-                  </span>
-                </span>
-                <span className={`shrink-0 text-sm font-semibold ${netClass(e.net_profit)}`}>
-                  {netLabel(e.net_profit, currency)}
-                </span>
-              </Link>
-            </li>
-            );
-          })}
-        </ul>
+                    <span
+                      className={`font-semibold tabular-nums ${gold ? "text-xl font-bold" : netClass(e.net_profit)}`}
+                    >
+                      {netLabel(e.net_profit, currency)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
     </section>
   );

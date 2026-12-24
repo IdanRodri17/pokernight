@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect } from "react";
 
+import { PRIMARY, SECONDARY } from "@/lib/button";
+import { MessageScreen } from "@/lib/message-screen";
+
 /** The last resort: a bug or an outage that no screen handled itself. */
 export default function ErrorPage({
   error,
@@ -16,22 +19,14 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-2xl font-bold tracking-tight">Something went wrong</h1>
-      <p className="text-sm text-neutral-400">It isn&apos;t you. Your results are safe.</p>
-      <button
-        type="button"
-        onClick={() => unstable_retry()}
-        className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400"
-      >
+    <MessageScreen title="Something went wrong" text="It isn't you. Your results are safe.">
+      <button type="button" onClick={() => unstable_retry()} className={PRIMARY}>
         Try again
       </button>
-      <Link href="/app" className="text-sm text-emerald-400 hover:underline">
-        ← Home
+      <Link href="/app" className={SECONDARY}>
+        Your tables
       </Link>
-      {error.digest && (
-        <p className="text-xs text-neutral-600">Error code {error.digest}</p>
-      )}
-    </main>
+      {error.digest && <p className="mt-2 text-sm text-faint">Error code {error.digest}</p>}
+    </MessageScreen>
   );
 }

@@ -40,18 +40,21 @@ export async function apiRequest<T>(
   return body as T;
 }
 
+/** Network and server errors may pass; what a 4xx says is final. */
+export const worthRetrying = (err: ApiError) => err.status === 0 || err.status >= 500;
+
 const DEFAULTS = {
   // Opening a screen always asks again. By default SWR skips that for two seconds,
   // so closing a night and going straight back showed the old leaderboard.
   dedupingInterval: 0,
-  shouldRetryOnError: (err: ApiError) => err.status === 0 || err.status >= 500,
+  shouldRetryOnError: worthRetrying,
 };
 
 /**
  * Load an authenticated GET endpoint, e.g. `useApi<Group>(`/groups/${id}`)`.
  * Pass `null` to wait until something is known. Data refreshes when the user
  * comes back to the tab, which matters at a table where several phones edit
- * the same night. A 4xx is final; only network and server errors are retried.
+ * the same night.
  */
 export function useApi<T>(path: string | null, options?: SWRConfiguration<T, ApiError>) {
   const { data: session } = useSession();

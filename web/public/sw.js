@@ -3,7 +3,7 @@
 // cache navigations (the authed HTML/RSC), so one user's page can't be served to
 // another on a shared browser — offline just shows the /offline page. Only
 // content-hashed static assets are cached, for fast loads and an offline shell.
-const CACHE = "pokernight-shell-v1";
+const CACHE = "pokernight-shell-v2";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
