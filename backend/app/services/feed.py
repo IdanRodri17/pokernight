@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 from app.models.feed_event import TYPE_HAND_LOGGED, TYPE_SESSION_RESULT, FeedEvent
 from app.models.session import GameSession
 
-__all__ = ["emit", "emit_session_result", "TYPE_HAND_LOGGED", "TYPE_SESSION_RESULT"]
+__all__ = [
+    "emit",
+    "emit_session_result",
+    "winner",
+    "TYPE_HAND_LOGGED",
+    "TYPE_SESSION_RESULT",
+]
 
 
 def emit(
@@ -21,15 +27,20 @@ def emit(
     return event
 
 
+def winner(user_id: uuid.UUID | None, name: str) -> dict:
+    """A winner as the payload of an event keeps them: with the name of that evening."""
+    return {"user_id": user_id and str(user_id), "display_name": name}
+
+
 def emit_session_result(
-    db: Session, session: GameSession, results: list[tuple[str, int]], buy_ins: int
+    db: Session, session: GameSession, results: list[tuple[uuid.UUID, str, int]], buy_ins: int
 ) -> None:
-    """Tell the group who won the night. `results` holds each player's name and net.
+    """Tell the group who won the night. `results` holds each player's id, name and net.
 
     Only the winner is named: the feed is for bragging, not for shaming."""
     if not results:
         return  # nobody was cashed out, so there is no result to tell
-    won = max(net for _, net in results)
+    won = max(net for *_, net in results)
     emit(
         db,
         session.group_id,
@@ -37,7 +48,9 @@ def emit_session_result(
         {
             "session_id": str(session.id),
             "played_on": session.played_on.isoformat(),
-            "winners": [name for name, net in results if net == won] if won > 0 else [],
+            "winners": [winner(user_id, name) for user_id, name, net in results if net == won]
+            if won > 0
+            else [],
             "won": won,
             "players": len(results),
             "buy_ins": buy_ins,

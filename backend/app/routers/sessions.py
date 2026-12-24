@@ -457,7 +457,7 @@ def close_session(
     session.status = STATUS_CLOSED
     session.closed_at = datetime.now(UTC)
     results = [
-        (names.get(sp.user_id, "Unknown"), sp.cash_out - buy_by_user[sp.user_id])
+        (sp.user_id, names.get(sp.user_id, "Unknown"), sp.cash_out - buy_by_user[sp.user_id])
         for sp in players
         if sp.cash_out is not None
     ]

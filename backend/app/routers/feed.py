@@ -172,6 +172,7 @@ def list_comments(
 def _comment_out(comment: Comment, name: str, member: GroupMember) -> CommentOut:
     return CommentOut(
         id=comment.id,
+        user_id=comment.user_id,
         display_name=name,
         text=comment.text,
         created_at=comment.created_at,

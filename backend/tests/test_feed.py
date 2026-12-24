@@ -14,6 +14,10 @@ def _auth(t):
     return {"Authorization": f"Bearer {t}"}
 
 
+def _me(client, tok):
+    return client.get("/auth/me", headers=_auth(tok)).json()["id"]
+
+
 def _group(client, tok, name="G"):
     return client.post("/groups", json={"name": name}, headers=_auth(tok)).json()["id"]
 
@@ -40,9 +44,26 @@ def test_logging_a_hand_emits_a_feed_event(client):
     ev = feed[0]
     assert ev["type"] == "hand_logged"
     assert ev["payload"]["hand_id"] == hand["id"]
-    assert ev["payload"]["winner_name"] == "Idan"
+    assert ev["payload"]["winners"] == [{"user_id": None, "display_name": "Idan"}]
     assert ev["payload"]["winning_hand"] == "Two Pair"
     assert ev["payload"]["pot"] == 12000
+
+
+def test_a_split_pot_names_everyone_who_won(client):
+    tok = _signup(client, "fd5@x.com", "Host")
+    gid = _group(client, tok)
+    dana = _guest(client, tok, gid, "Dana")
+    players = [
+        {"name": "Idan", "hole_cards": ["AS", "KS"], "won": True},
+        {"name": "Moshe", "hole_cards": ["9D", "9C"], "won": False},
+        {"name": "Dana", "hole_cards": ["AC", "KC"], "won": True, "user_id": dana},
+    ]
+    client.post(f"/groups/{gid}/hands", json={**HAND, "players": players}, headers=_auth(tok))
+    (event,) = _feed(client, tok, gid)
+    assert event["payload"]["winners"] == [
+        {"user_id": None, "display_name": "Idan"},
+        {"user_id": dana, "display_name": "Dana"},
+    ]
 
 
 def test_feed_lists_every_logged_hand(client):
@@ -114,7 +135,7 @@ def test_closing_a_night_posts_the_winner(client):
     assert event["payload"] == {
         "session_id": sid,
         "played_on": "2026-12-24",
-        "winners": ["Idan"],
+        "winners": [{"user_id": _me(client, tok), "display_name": "Idan"}],
         "won": 9000,
         "players": 3,
         "buy_ins": 30000,
@@ -128,7 +149,9 @@ def test_ties_and_even_nights(client):
     dan, noa = _guest(client, tok, gid, "Dan"), _guest(client, tok, gid, "Noa")
     _night(client, tok, gid, [(None, 5000, 7000), (dan, 5000, 7000), (noa, 5000, 1000)])
     (tie,) = _feed(client, tok, gid)
-    assert (tie["payload"]["winners"], tie["payload"]["won"]) == (["Dan", "Dan"], 2000)
+    assert {w["user_id"] for w in tie["payload"]["winners"]} == {_me(client, tok), dan}
+    assert {w["display_name"] for w in tie["payload"]["winners"]} == {"Dan"}
+    assert tie["payload"]["won"] == 2000
     assert tie["payload"]["players"] == 3
 
     gid = _group(client, tok)
@@ -189,9 +212,9 @@ def test_comments_in_order_and_who_can_delete(client):
     first = client.post(url, json={"text": "  What a river!  "}, headers=_auth(member)).json()
     second = client.post(url, json={"text": "Lucky"}, headers=_auth(host)).json()
     thread = client.get(url, headers=_auth(member)).json()
-    assert {(c["display_name"], c["text"], c["can_delete"]) for c in thread} == {
-        ("Dana", "What a river!", True),
-        ("Idan", "Lucky", False),
+    assert {(c["user_id"], c["display_name"], c["text"], c["can_delete"]) for c in thread} == {
+        (_me(client, member), "Dana", "What a river!", True),
+        (_me(client, host), "Idan", "Lucky", False),
     }
     assert _feed(client, host, gid)[0]["comments"] == 2
     for text in ("", "   ", "x" * 501):

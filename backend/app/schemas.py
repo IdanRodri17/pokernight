@@ -546,9 +546,10 @@ class CommentCreate(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
-class CommentOut(BaseModel):
+class CommentOut(GroupPlayer):
+    """What somebody said, and who."""
+
     id: uuid.UUID
-    display_name: str
     text: str
     created_at: datetime
     can_delete: bool
