@@ -50,7 +50,8 @@ export function SeatChip({ id, name, size }: { id?: string | null; name: string;
   );
 }
 
-/** One player at a showdown. The winner shines. */
+/** One player at a showdown. The winner shines. Omaha's four to six cards get a line of
+ *  their own, and shrink on a small phone. */
 export function HandSeat({
   id,
   name,
@@ -93,14 +94,14 @@ export function HandSeat({
         <button
           type="button"
           onClick={onName}
-          className="flex min-w-36 flex-1 items-center gap-3 rounded-2xl"
+          className="flex min-w-44 flex-1 items-center gap-3 rounded-2xl"
         >
           {who}
         </button>
       ) : (
-        <div className="flex min-w-36 flex-1 items-center gap-3">{who}</div>
+        <div className="flex min-w-44 flex-1 items-center gap-3">{who}</div>
       )}
-      <div className="flex gap-1.5">{children}</div>
+      <div className="flex min-w-0 gap-1.5 *:min-w-0 *:shrink">{children}</div>
     </div>
   );
 }
