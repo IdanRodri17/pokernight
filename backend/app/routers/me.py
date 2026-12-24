@@ -174,8 +174,8 @@ def _group_results(db: Session, user_id: uuid.UUID) -> list[BankrollResult]:
     ).all():
         buy_total[b.session_id] += b.amount
 
-    # An untitled session falls back to its group's name (e.g. "Idan's group")
-    # rather than a generic label.
+    # A night counts at its table, unless somebody wrote down where it was. Its title
+    # is no place: "Hanukkah special" would show up as one with a single game.
     group_ids = {s.group_id for s in sessions.values()}
     groups = {g.id: g for g in db.scalars(select(Group).where(Group.id.in_(group_ids)))}
 
@@ -188,12 +188,14 @@ def _group_results(db: Session, user_id: uuid.UUID) -> list[BankrollResult]:
         results.append(
             BankrollResult(
                 played_on=session.played_on,
-                location=session.title or session.location or group.name,
+                location=session.location or group.name,
                 net=sp.cash_out - buy_total.get(sp.session_id, 0),
                 source=SOURCE_GROUP,
                 ref_id=session.id,
                 duration_min=None,
                 currency=group.currency,
+                title=session.title,
+                group_id=group.id,
             )
         )
     return results
@@ -248,7 +250,9 @@ def bankroll(
         timeline=[
             BankrollTimelineItem(
                 date=r.played_on,
+                title=r.title,
                 location=r.location,
+                group_id=r.group_id,
                 net=r.net,
                 source=r.source,
                 ref_id=r.ref_id,
@@ -279,13 +283,14 @@ def export_bankroll_csv(
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Date", "Location", "Source", "Net", "Running total", "Currency"])
+    writer.writerow(["Date", "Night", "Location", "Source", "Net", "Running total", "Currency"])
     running = 0
     for r in sorted(stats.timeline, key=lambda x: x.played_on):
         running += r.net
         writer.writerow(
             [
                 r.played_on.isoformat(),
+                _csv_safe(r.title or ""),
                 _csv_safe(r.location),
                 r.source,
                 f"{r.net / 100:.2f}",

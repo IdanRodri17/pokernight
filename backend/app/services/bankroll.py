@@ -27,6 +27,8 @@ class BankrollResult:
     ref_id: uuid.UUID  # personal_entry id or session id (for navigation)
     duration_min: int | None = None  # only manual entries carry duration
     currency: str = "ILS"
+    title: str | None = None  # a group night can have its own name
+    group_id: uuid.UUID | None = None
 
 
 @dataclass

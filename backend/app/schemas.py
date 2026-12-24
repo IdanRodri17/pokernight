@@ -331,7 +331,9 @@ class BankrollPoint(BaseModel):
 
 class BankrollTimelineItem(BaseModel):
     date: date
+    title: str | None = None
     location: str
+    group_id: uuid.UUID | None = None
     net: int
     source: str  # "manual" | "group"
     ref_id: uuid.UUID  # entry id (manual) or session id (group), for navigation

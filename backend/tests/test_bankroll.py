@@ -150,13 +150,11 @@ def _auth(t):
     return {"Authorization": f"Bearer {t}"}
 
 
-def _run_closed_session(client, host_tok, opp_id, gid, *, host_net, played_on=None, title=None):
+def _run_closed_session(client, host_tok, opp_id, gid, *, host_net, played_on=None, **details):
     """Balanced two-player session (host + a guest the host reports for), closed."""
-    payload = {}
+    payload = dict(details)
     if played_on is not None:
         payload["played_on"] = played_on
-    if title is not None:
-        payload["title"] = title
     sid = client.post(f"/groups/{gid}/sessions", json=payload, headers=_auth(host_tok)).json()["id"]
     client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(host_tok))
     client.post(
@@ -194,8 +192,8 @@ def test_bankroll_unions_manual_and_group_without_double_count(client):
     host = _signup(client, "br1@x.com", "Host")
     gid, guest_id = _new_group(client, host)
 
-    _run_closed_session(client, host, guest_id, gid, host_net=5000, title="Dave's place")
-    _run_closed_session(client, host, guest_id, gid, host_net=-2000, title="Dave's place")
+    _run_closed_session(client, host, guest_id, gid, host_net=5000, location="Dave's place")
+    _run_closed_session(client, host, guest_id, gid, host_net=-2000, location="Dave's place")
     client.post(
         "/me/entries",
         json={"played_on": "2026-05-01", "location": "Moshe's", "net": 10000},
@@ -307,6 +305,23 @@ def test_bankroll_untitled_group_session_uses_group_name(client):
     assert "Idan's group" in locations
     assert "Group game" not in locations
     assert b["timeline"][0]["location"] == "Idan's group"
+
+
+def test_bankroll_counts_a_night_with_a_title_at_its_table(client):
+    host = _signup(client, "br12@x.com", "Host")
+    gid, guest_id = _new_group(client, host)  # called "G"
+    _run_closed_session(client, host, guest_id, gid, host_net=1000)
+    _run_closed_session(client, host, guest_id, gid, host_net=500, title="Hanukkah special")
+
+    b = client.get("/me/bankroll", headers=_auth(host)).json()
+    assert b["by_location"] == [{"location": "G", "net": 1500, "count": 2}]
+    assert {(t["title"], t["location"]) for t in b["timeline"]} == {
+        (None, "G"),
+        ("Hanukkah special", "G"),
+    }
+    assert {t["group_id"] for t in b["timeline"]} == {gid}
+    csv = client.get("/me/bankroll/export.csv", headers=_auth(host)).text
+    assert "Hanukkah special,G,group,5.00" in csv
 
 
 def test_bankroll_hours_from_manual_duration(client):
