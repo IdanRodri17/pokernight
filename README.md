@@ -41,7 +41,7 @@ knows about you, or delete your account, at any time.
 
 ```mermaid
 flowchart TB
-    phone["Phone or laptop"] -->|https| gateway["Gateway<br/>Caddy or Kubernetes"]
+    phone["Phone or laptop"] --> gateway["Gateway with https<br/>Caddy or Kubernetes"]
     gateway -->|"/"| web["web<br/>Next.js 16, React 19"]
     gateway -->|"/backend"| api["api<br/>FastAPI, SQLAlchemy 2"]
     web -->|checks the password| api
