@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { ICON, SECONDARY } from "@/lib/button";
 import { ChipColors } from "@/lib/chip";
 import { shortDay } from "@/lib/day";
+import { gameLabel } from "@/lib/games";
 import { BOARD_CARD, HandSeat, HandTable, SEAT_CARD } from "@/lib/hand-table";
 import { Icon } from "@/lib/icons";
 import { formatMinor } from "@/lib/money";
@@ -49,7 +50,11 @@ export function HandView({ handId }: { handId: string }) {
             "A hand"
           )
         }
-        subtitle={[table?.name ?? hand.location, shortDay(hand.created_at)]
+        subtitle={[
+          hand.game_type !== "holdem" && gameLabel(hand.game_type),
+          table?.name ?? hand.location,
+          shortDay(hand.created_at),
+        ]
           .filter(Boolean)
           .join(" · ")}
         back={

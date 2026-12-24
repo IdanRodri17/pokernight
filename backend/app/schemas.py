@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
+from app.services.evaluator import HOLE_CARDS
+
 
 class SignupRequest(BaseModel):
     email: EmailStr
@@ -382,8 +384,11 @@ class HandDetectResult(BaseModel):
 
 # --- Hand winner evaluation (services/evaluator.py) ---
 
+GameType = Literal["holdem", "omaha", "omaha5", "omaha6"]
+
 
 class HandEvaluateRequest(BaseModel):
+    game_type: GameType = "holdem"
     board: list[str] = Field(min_length=3, max_length=5)
     hands: list[list[str]] = Field(min_length=2, max_length=10)
 
@@ -404,20 +409,24 @@ class HandEvaluateResult(BaseModel):
 
 class HandPlayerIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    hole_cards: list[str] = []  # 2 cards (or empty if unknown)
+    hole_cards: list[str] = []  # empty if the cards were never shown
     won: bool = False
     hand_description: str | None = None  # e.g. "Two Pair"
     user_id: uuid.UUID | None = None  # optionally map to a group member
 
 
-def _validate_hand_shape(board: list[str], players: list) -> None:
+def _validate_hand_shape(board: list[str], players: list, game_type: GameType) -> None:
     if not 3 <= len(board) <= 5:
         raise ValueError("A board has 3 to 5 cards")
     if not players:
         raise ValueError("Log at least one player")
+    most = HOLE_CARDS[game_type]
+    if any(len(p.hole_cards) > most for p in players):
+        raise ValueError(f"A player has at most {most} cards in this game")
 
 
 class HandCreate(BaseModel):
+    game_type: GameType = "holdem"
     board: list[str] = []  # 3-5 community cards
     players: list[HandPlayerIn] = []
     tags: list[str] = []  # e.g. bad_beat / hero_call / bluff
@@ -431,13 +440,14 @@ class HandCreate(BaseModel):
 
     @model_validator(mode="after")
     def _validate(self) -> "HandCreate":
-        _validate_hand_shape(self.board, self.players)
+        _validate_hand_shape(self.board, self.players, self.game_type)
         return self
 
 
 class PersonalHandCreate(BaseModel):
     """A hand logged straight to the user's personal folder (no group)."""
 
+    game_type: GameType = "holdem"
     board: list[str] = []
     players: list[HandPlayerIn] = []
     tags: list[str] = []
@@ -449,13 +459,14 @@ class PersonalHandCreate(BaseModel):
 
     @model_validator(mode="after")
     def _validate(self) -> "PersonalHandCreate":
-        _validate_hand_shape(self.board, self.players)
+        _validate_hand_shape(self.board, self.players, self.game_type)
         return self
 
 
 class HandUpdate(BaseModel):
     """Full replacement of a hand's editable fields (board, players, meta)."""
 
+    game_type: GameType = "holdem"
     board: list[str] = []
     players: list[HandPlayerIn] = []
     tags: list[str] = []
@@ -467,7 +478,7 @@ class HandUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _validate(self) -> "HandUpdate":
-        _validate_hand_shape(self.board, self.players)
+        _validate_hand_shape(self.board, self.players, self.game_type)
         return self
 
 
@@ -488,6 +499,7 @@ class HandOut(BaseModel):
     currency: str  # the group's currency (or ILS for personal), for the pot
     session_id: uuid.UUID | None = None
     logged_by: uuid.UUID
+    game_type: str = "holdem"
     board: list[str] = []
     pot: int | None = None
     tags: list[str] = []
@@ -503,6 +515,7 @@ class HandOut(BaseModel):
 class HandSummary(BaseModel):
     id: uuid.UUID
     group_id: uuid.UUID | None = None  # None for a hand only its player has
+    game_type: str = "holdem"
     board: list[str] = []
     pot: int | None = None
     currency: str = "ILS"  # the hand's group currency (or ILS for personal)

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { shortDay } from "@/lib/day";
+import { gameLabel } from "@/lib/games";
 import { formatMinor } from "@/lib/money";
 import { clothFor } from "@/lib/palette";
 import { CardRow } from "@/lib/playing-card";
@@ -9,6 +10,7 @@ import { TAGS } from "@/lib/tags";
 export type HandSummary = {
   id: string;
   group_id: string | null;
+  game_type: string;
   board: string[];
   pot: number | null;
   currency: string; // of this hand: a personal folder can mix currencies
@@ -60,6 +62,7 @@ function HandTile({ hand }: { hand: HandSummary }) {
           )}
           {[
             !winner && pot,
+            hand.game_type !== "holdem" && gameLabel(hand.game_type),
             hand.location,
             shortDay(hand.created_at),
             ...hand.tags.map((tag) => TAGS[tag] ?? tag),

@@ -30,7 +30,7 @@ function Header({ title, subtitle, back, action }: HeaderProps) {
       <Link href={back.href} aria-label={back.label} className={ICON}>
         <Icon name="back" />
       </Link>
-      <div className="min-w-0 text-center">
+      <div className="relative min-w-0 text-center">
         <h1 className="truncate font-semibold">{title}</h1>
         {subtitle && <p className="truncate text-sm text-ivory/80">{subtitle}</p>}
       </div>

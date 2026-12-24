@@ -5,13 +5,13 @@ import { useState } from "react";
 
 import { ON_CLOTH, PRIMARY, SECONDARY, SMALL } from "@/lib/button";
 import { DealPicker, DealTable } from "@/lib/deal-table";
+import { GameChoice, type GameType } from "@/lib/games";
 import { seatName } from "@/lib/hand-table";
 import { Icon } from "@/lib/icons";
 import { HOUSE_CLOTH } from "@/lib/palette";
 import { PhotoButton, PhotoDoubts, ReadingPhoto } from "@/lib/photo";
 import { readPhoto } from "@/lib/read-photo";
 import { ClothScreen } from "@/lib/screen";
-import { MAX_SEATS } from "@/lib/seats";
 import { ErrorNote } from "@/lib/states";
 import { useAction } from "@/lib/use-api";
 import { useDeal } from "@/lib/use-deal";
@@ -31,7 +31,7 @@ export function WhoWon() {
   const photo = useAction();
   const [doubts, setDoubts] = useState<string[] | null>(null); // about a blurry photo
   const deal = useDeal(NO_CARDS, { first: FIRST_CARD });
-  const showdown = useShowdown(deal.table);
+  const showdown = useShowdown(deal);
 
   const names = deal.table.hands.map((_, i) => seatName(i));
   const winners = names.filter((_, i) => showdown.seats[i]?.won);
@@ -45,6 +45,11 @@ export function WhoWon() {
     });
   }
 
+  function changeGame(game: GameType) {
+    setDoubts(null);
+    deal.changeGame(game);
+  }
+
   function startOver() {
     deal.replace(NO_CARDS, FIRST_CARD);
     setDoubts(null);
@@ -54,6 +59,7 @@ export function WhoWon() {
     <ClothScreen
       cloth={HOUSE_CLOTH}
       title="Who won?"
+      subtitle={<GameChoice game={deal.game} onChange={changeGame} />}
       back={{ href: "/", label: "PokerNight" }}
       pinned={deal.slot !== null && !photo.busy}
       top={
@@ -65,7 +71,7 @@ export function WhoWon() {
             won: showdown.seats[i]?.won ?? false,
           }))}
         >
-          {names.length < MAX_SEATS && (
+          {!deal.full && (
             <button
               type="button"
               onClick={deal.addHand}
@@ -84,9 +90,11 @@ export function WhoWon() {
           {photo.error && <ErrorNote>{photo.error}</ErrorNote>}
           {deal.slot ? (
             <DealPicker deal={deal} names={names}>
-              <PhotoButton onPhoto={readTable} className={SMALL}>
-                Use a photo
-              </PhotoButton>
+              {deal.game === "holdem" && (
+                <PhotoButton onPhoto={readTable} className={SMALL}>
+                  Use a photo
+                </PhotoButton>
+              )}
             </DealPicker>
           ) : (
             <>
@@ -106,7 +114,7 @@ export function WhoWon() {
                   {hand ??
                     (showdown.busy
                       ? ""
-                      : "It takes a flop, and two cards for at least two players.")}
+                      : `It takes a flop, and ${deal.holeCards} cards for at least two players.`)}
                 </p>
               </div>
               <button type="button" onClick={startOver} className={SECONDARY}>

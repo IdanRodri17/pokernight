@@ -18,6 +18,9 @@ INSIDE = WIDTH - 2 * MARGIN
 SEAT_CARD = 48
 BOARD_CARD = (INSIDE - 4 * 8) / 5
 
+# Hold'em goes without saying.
+GAME_NAMES = {"omaha": "Omaha", "omaha5": "5-card Omaha", "omaha6": "6-card Omaha"}
+
 # How high a part of the picture is, and what draws it from a certain height down.
 Part = tuple[float, Callable[[Picture, float], None]]
 
@@ -37,6 +40,7 @@ def render_hand(
     pot: int | None,
     currency: str,
     *,
+    game: str = "holdem",
     cloth: Cloth,
     looks: dict[uuid.UUID, ChipLook] | None = None,
     place: str | None = None,
@@ -45,7 +49,7 @@ def render_hand(
     seats = sorted(seats, key=lambda seat: not seat.won)
     players = [_seat(seat, looks or {}) for seat in seats]
     parts = [
-        _title(seats, place),
+        _title(seats, " · ".join(filter(None, [GAME_NAMES.get(game), place]))),
         *players[:1],
         *_board(board, pot, currency),
         *players[1:],
@@ -60,7 +64,7 @@ def render_hand(
     return picture.png()
 
 
-def _title(seats: list[Seat], place: str | None) -> Part:
+def _title(seats: list[Seat], subtitle: str) -> Part:
     winners = [seat.name for seat in seats if seat.won]
     if len(winners) > 1:
         title = "Split pot"
@@ -70,15 +74,18 @@ def _title(seats: list[Seat], place: str | None) -> Part:
     def draw(picture: Picture, y: float) -> None:
         centered = {"anchor": "ms", "max_width": INSIDE}
         picture.text(WIDTH / 2, y + 28, title, 30, bold=True, **centered)
-        if place:
-            picture.text(WIDTH / 2, y + 52, place, 15, fill=QUIET, **centered)
+        if subtitle:
+            picture.text(WIDTH / 2, y + 52, subtitle, 15, fill=QUIET, **centered)
 
-    return (56 if place else 34), draw
+    return (56 if subtitle else 34), draw
 
 
 def _seat(seat: Seat, looks: dict[uuid.UUID, ChipLook]) -> Part:
-    card_height = SEAT_CARD * 1.4
-    height = card_height + 2 * 12
+    count = len(seat.cards)
+    below = count > 3  # Omaha's cards get a line of their own, under the name
+    card = min(SEAT_CARD, (INSIDE - 28 + 6) / count - 6) if below else SEAT_CARD
+    line = 44 if below else card * 1.4  # the height of the line with the name
+    height = 12 + line + (10 + card * 1.4 if below else 0) + 12
     # Nobody said who "Player 2" was, so they carry the number of their seat.
     number = re.fullmatch(r"Player (\d+)", seat.name)
     if number:
@@ -90,18 +97,19 @@ def _seat(seat: Seat, looks: dict[uuid.UUID, ChipLook]) -> Part:
     def draw(picture: Picture, y: float) -> None:
         (picture.foil if seat.won else picture.panel)(MARGIN, y, INSIDE, height, 24)
         ink = INK if seat.won else IVORY
-        middle = y + height / 2
-        picture.chip(MARGIN + 14, middle - 22, 44, letter, look)
+        middle = y + 12 + line / 2
+        left, right = MARGIN + 14, WIDTH - MARGIN - 14
+        picture.chip(left, middle - 22, 44, letter, look)
 
-        right = WIDTH - MARGIN - 14
-        cards = len(seat.cards) * (SEAT_CARD + 6)
-        for i, card in enumerate(seat.cards):
-            picture.card(right - cards + 6 + i * (SEAT_CARD + 6), y + 12, SEAT_CARD, card)
+        cards = count * (card + 6)
+        start, top = (left, y + 12 + line + 10) if below else (right - cards + 6, y + 12)
+        for i, code in enumerate(seat.cards):
+            picture.card(start + i * (card + 6), top, card, code)
         if not seat.cards:
             cards = picture.text(right, middle + 5, "Didn't show", 14, fill=ink, anchor="rs") + 6
 
-        left = MARGIN + 14 + 44 + 12
-        room = {"fill": ink, "max_width": right - cards - 6 - left}
+        left += 44 + 12
+        room = {"fill": ink, "max_width": right - left - (0 if below else cards + 6)}
         picture.text(left, middle + (-2 if seat.made else 6), seat.name, 17, bold=True, **room)
         if seat.made:
             picture.text(left, middle + 17, seat.made, 14, **room)

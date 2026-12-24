@@ -95,7 +95,7 @@ def _invalidate_card_image(storage: MediaStorage, hand_id: uuid.UUID) -> None:
 
 
 def _won_flags(analysis: dict):
-    """Per-player 'won' from the detector's/evaluator's called winner."""
+    """Per-player 'won' from the detector's called winner."""
     winner = analysis.get("winner") or {}
     winner_name = winner.get("name")
     tie = bool(analysis.get("tie", False))
@@ -150,7 +150,7 @@ def detect_hand(
 def evaluate_hand(body: HandEvaluateRequest) -> HandEvaluateResult:
     """Who wins with these cards? The page for visitors without an account asks too."""
     try:
-        seats = evaluator.showdown(body.hands, body.board, evaluator.HOLDEM)
+        seats = evaluator.showdown(body.hands, body.board, body.game_type)
     except ValueError as exc:  # a card that doesn't exist, or one dealt twice
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
@@ -176,6 +176,7 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         currency=_currency_for(db, hand),
         session_id=hand.session_id,
         logged_by=hand.logged_by,
+        game_type=hand.game_type,
         board=hand.board,
         pot=hand.pot,
         tags=hand.tags,
@@ -216,6 +217,7 @@ def create_hand(
         group_id=group_id,
         session_id=body.session_id,
         logged_by=user.id,
+        game_type=body.game_type,
         board=body.board,
         pot=body.pot,
         tags=body.tags,
@@ -322,6 +324,7 @@ def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
         HandSummary(
             id=h.id,
             group_id=h.group_id,
+            game_type=h.game_type,
             board=h.board,
             pot=h.pot,
             currency=currency_for(h),
@@ -361,6 +364,7 @@ def create_personal_hand(
         group_id=None,
         session_id=None,
         logged_by=user.id,
+        game_type=body.game_type,
         board=body.board,
         pot=body.pot,
         tags=body.tags,
@@ -440,6 +444,7 @@ def update_hand(
                     status_code=status.HTTP_404_NOT_FOUND, detail="That player isn't in this group"
                 )
 
+    hand.game_type = body.game_type
     hand.board = body.board
     hand.pot = body.pot
     hand.tags = body.tags
@@ -504,6 +509,7 @@ def hand_card_image(
             ],
             hand.pot,
             currency,
+            game=hand.game_type,
             cloth=palette.cloth_for(table.id if table else "personal"),
             looks=palette.chip_looks(_who_sits_there(db, table.id)) if table else {},
             place=table.name if table else hand.location,

@@ -1,5 +1,6 @@
 // Filling a table with cards, one tap at a time. Pure functions, so the rules
 // are easy to test; the screens only hold the state.
+import { MAX_SEATS } from "@/lib/seats";
 
 /** The board and each player's hole cards, as codes like "AS" or "10C". */
 export type Table = { board: string[]; hands: string[][] };
@@ -47,6 +48,15 @@ export function nextSlot(table: Table, holeCards: number, from: Slot["row"]): Sl
   }
   return null;
 }
+
+/** The same deal for a game with more or fewer hole cards. */
+export function withHoleCards(table: Table, holeCards: number): Table {
+  return { ...table, hands: table.hands.map((hand) => hand.slice(0, holeCards)) };
+}
+
+/** How many players one deck can serve. */
+export const maxPlayers = (holeCards: number) =>
+  Math.min(MAX_SEATS, Math.floor((52 - BOARD_SIZE) / holeCards));
 
 export function cardsInPlay(table: Table): Set<string> {
   return new Set([...table.board, ...table.hands.flat()]);
