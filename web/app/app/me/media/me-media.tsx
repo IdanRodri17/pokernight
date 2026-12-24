@@ -2,34 +2,15 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
 import { GalleryHand, HandGalleryGrid } from "@/lib/hand-gallery";
+import { ErrorNote } from "@/lib/states";
+import { useApi } from "@/lib/use-api";
 
 export function MyMedia() {
   const { data } = useSession();
   const token = data?.accessToken;
-  const [hands, setHands] = useState<GalleryHand[] | null>(null);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/me/hands`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setHands(body);
-      setError("");
-    } else {
-      setHands([]);
-      setError(apiError(body, "Couldn't load your hands"));
-    }
-  }, [token]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: hands, error } = useApi<GalleryHand[]>("/me/hands");
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-5 px-6 py-10">
@@ -52,10 +33,8 @@ export function MyMedia() {
       </p>
 
       {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      ) : hands === null ? (
+        <ErrorNote>{error.message}</ErrorNote>
+      ) : !hands ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : (
         <HandGalleryGrid

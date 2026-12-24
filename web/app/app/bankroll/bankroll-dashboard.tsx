@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
 import { FELT_SOFT } from "@/lib/felt";
 import { netClass, netLabel } from "@/lib/money";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
+import { ErrorNote } from "@/lib/states";
+import { useAction, useApi } from "@/lib/use-api";
 
 import { BankrollGraph } from "./bankroll-graph";
 
@@ -49,32 +50,18 @@ export function BankrollDashboard() {
   const { data } = useSession();
   const token = data?.accessToken;
   const [range, setRange] = useState<Range>("all");
-  const [b, setB] = useState<Bankroll | null>(null);
-  const [error, setError] = useState("");
+  const { data: b, error: loadError } = useApi<Bankroll>(`/me/bankroll?range=${range}`, {
+    keepPreviousData: true,
+  });
+  const { run, error: exportError } = useAction();
+  const error = loadError?.message ?? exportError;
   const cur = b?.currency ?? "ILS";
   const money = (n: number | null) => (n === null ? "—" : netLabel(n, cur));
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/me/bankroll?range=${range}`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setB(body);
-      setError("");
-    } else {
-      setError(apiError(body, "Couldn't load your bankroll"));
-    }
-  }, [token, range]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
   // The export endpoint is auth-gated, so fetch as a blob and trigger a download.
   async function exportCsv() {
-    if (!token) return;
     const res = await apiFetch(`/me/bankroll/export.csv?range=${range}`, token);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error("Couldn't export your results. Try again.");
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -102,12 +89,8 @@ export function BankrollDashboard() {
         </Link>
       </div>
 
-      {error && (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      )}
-      {b === null ? (
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {!b ? (
         error ? null : <p className="text-sm text-neutral-600">Loading…</p>
       ) : (
         <>
@@ -192,7 +175,7 @@ export function BankrollDashboard() {
                 <div className="mb-2 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-neutral-400">Results</h2>
                   <button
-                    onClick={exportCsv}
+                    onClick={() => run(exportCsv)}
                     className="text-xs text-emerald-400 hover:underline"
                   >
                     ⬇ Export CSV

@@ -85,7 +85,7 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 Caddy automatically obtains and renews the TLS certificate on first run. After a
 minute, open `https://your-domain` — sign up and you're live.
 
-> Migrations run automatically: the API container runs `alembic upgrade head` on
+> Migrations run automatically: the API container runs `alembic upgrade heads` on
 > every start (see `backend/entrypoint.sh`).
 
 ### Operating it

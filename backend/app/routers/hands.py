@@ -145,7 +145,7 @@ def evaluate_hand(
             body.player1_cards, body.community_cards, body.player2_cards
         )
     except pokervision.PokerVisionError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     analysis = data.get("game_analysis") or {}
     won, winning_hand, tie = _won_flags(analysis)
     return HandEvaluateResult(

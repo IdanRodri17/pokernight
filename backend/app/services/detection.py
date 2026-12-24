@@ -48,4 +48,4 @@ def detect_upload(file: UploadFile) -> dict:
     try:
         return pokervision.detect_from_image(file.filename, content, file.content_type)
     except pokervision.PokerVisionError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc

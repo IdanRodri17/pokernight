@@ -14,7 +14,6 @@ from app.services.bankroll import (
     aggregate,
 )
 
-
 # --- pure aggregation ---
 
 

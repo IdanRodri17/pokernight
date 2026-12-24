@@ -2,7 +2,8 @@
 set -e
 
 echo "[entrypoint] applying database migrations..."
-alembic upgrade head
+# "heads" (plural): features merged in any order each bring their own migration.
+alembic upgrade heads
 
 # Bind the platform-provided port when set (Render), else 8000 (compose/dev).
 PORT="${PORT:-8000}"

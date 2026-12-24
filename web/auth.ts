@@ -21,6 +21,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             password: credentials?.password,
           }),
         });
+        // `null` tells people their password is wrong, so not when the API is broken.
+        if (res.status >= 500) throw new Error(`The API answered a login with ${res.status}`);
         if (!res.ok) return null;
         const data = await res.json();
         return {

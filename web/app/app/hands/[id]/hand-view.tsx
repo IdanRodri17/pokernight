@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
 
-import { apiFetch } from "@/lib/api";
 import { PlayingCard } from "@/lib/card-editor";
 import { FELT, FELT_INSET, FOIL, FOIL_SHEEN, RAIL, WINNER_SEAT } from "@/lib/felt";
 import { formatMinor } from "@/lib/money";
+import { ScreenState } from "@/lib/states";
+import { useApi } from "@/lib/use-api";
 import { useCardImage } from "@/lib/use-card-image";
 
 const TAG_LABELS: Record<string, string> = {
@@ -98,11 +98,7 @@ function Community({
 
 function ShareCard({ handId, token }: { handId: string; token?: string }) {
   const { url, loading, error, load, blob } = useCardImage(handId, token);
-  const [canShare, setCanShare] = useState(false);
-
-  useEffect(() => {
-    setCanShare(typeof navigator !== "undefined" && typeof navigator.canShare === "function");
-  }, []);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.canShare === "function";
 
   async function share() {
     const b = blob();
@@ -160,36 +156,16 @@ export function HandView({ handId }: { handId: string }) {
   const { data } = useSession();
   const token = data?.accessToken;
   const myId = data?.user?.id;
-  const [hand, setHand] = useState<Hand | null>(null);
-  const [notFound, setNotFound] = useState(false);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/hands/${handId}`, token);
-    if (res.ok) setHand(await res.json());
-    else if (res.status === 404) setNotFound(true);
-  }, [token, handId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  if (notFound) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">This hand doesn&apos;t exist or isn&apos;t yours.</p>
-        <Link href="/app" className="text-sm text-emerald-400 hover:underline">
-          ← Back to your groups
-        </Link>
-      </main>
-    );
-  }
+  const { data: hand, error, mutate } = useApi<Hand>(`/hands/${handId}`);
 
   if (!hand) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
-        <p className="text-sm text-neutral-600">Loading…</p>
-      </main>
+      <ScreenState
+        error={error}
+        missing="This hand doesn't exist or isn't yours."
+        back={{ href: "/app", label: "Back to your groups" }}
+        onRetry={() => mutate()}
+      />
     );
   }
 

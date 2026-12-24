@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 
-import { apiError } from "@/lib/api-error";
 import { apiFetch } from "@/lib/api";
 import { CardEditor, PlayingCard } from "@/lib/card-editor";
 import { FELT, FELT_INSET, RAIL, WINNER_SEAT } from "@/lib/felt";
 import { toMinor } from "@/lib/money";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { readPhoto } from "@/lib/read-photo";
+import { errorMessage, useApi, useApiSend } from "@/lib/use-api";
 
 const TAGS = [
   { key: "bad_beat", label: "Bad beat" },
@@ -63,16 +62,23 @@ export function HandLogger({ target }: { target: Target }) {
   const isEdit = target.kind === "edit";
   const editHandId = target.kind === "edit" ? target.handId : null;
 
-  const [groupId, setGroupId] = useState<string | null>(null);
+  const send = useApiSend();
+  const { data: session, error: sessionError } = useApi<{ group_id: string }>(
+    sessionId && `/sessions/${sessionId}`,
+  );
+  const groupId = session?.group_id;
   // For an edited hand, whether it belongs to a group (null = personal-only).
   const [editGroupId, setEditGroupId] = useState<string | null>(null);
   const isPersonal = target.kind === "personal" || (isEdit && editGroupId === null);
 
-  const [notFound, setNotFound] = useState(false);
+  const [handMissing, setHandMissing] = useState(false);
+  const notFound = handMissing || sessionError?.status === 404;
   const [loadError, setLoadError] = useState(""); // edit-mode hand fetch failed
   // Edit jumps straight to the confirm form once the hand loads.
   const [phase, setPhase] = useState<Phase>(isEdit ? "loading" : "idle");
   const [error, setError] = useState("");
+  // Without its session a hand has nowhere to go, so say why saving isn't possible yet.
+  const shownError = error || sessionError?.message;
 
   const [board, setBoard] = useState<string[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
@@ -94,13 +100,6 @@ export function HandLogger({ target }: { target: Target }) {
   const cardsKey = (b: string[], ps: { hole_cards: string[] }[]) =>
     JSON.stringify([b, ps.map((p) => p.hole_cards)]);
 
-  const loadSession = useCallback(async () => {
-    if (!token || sessionId === null) return;
-    const res = await apiFetch(`/sessions/${sessionId}`, token);
-    if (res.ok) setGroupId((await res.json()).group_id);
-    else if (res.status === 404) setNotFound(true);
-  }, [token, sessionId]);
-
   // Edit mode: load the existing hand straight into the confirm form.
   const loadHand = useCallback(async () => {
     if (!token || editHandId === null) return;
@@ -113,7 +112,7 @@ export function HandLogger({ target }: { target: Target }) {
       return;
     }
     if (res.status === 404) {
-      setNotFound(true);
+      setHandMissing(true);
       return;
     }
     if (!res.ok) {
@@ -145,9 +144,9 @@ export function HandLogger({ target }: { target: Target }) {
   }, [token, editHandId]);
 
   useEffect(() => {
-    loadSession();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadHand();
-  }, [loadSession, loadHand]);
+  }, [loadHand]);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -158,20 +157,8 @@ export function HandLogger({ target }: { target: Target }) {
     }
     setPhase("loading");
     setError("");
-    const fd = new FormData();
-    fd.append("file", file);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 100_000);
     try {
-      const res = await fetch(`${API_URL}/hands/detect`, {
-        method: "POST",
-        body: fd,
-        headers: { Authorization: `Bearer ${token}` },
-        signal: ctrl.signal,
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(apiError(body, `Couldn't read the photo (${res.status})`));
-      const r = body as DetectResult;
+      const r = await readPhoto<DetectResult>("/hands/detect", token, file);
       setBoard(r.board ?? []);
       setPlayers(
         (r.players ?? []).map((p, i) => ({
@@ -191,16 +178,8 @@ export function HandLogger({ target }: { target: Target }) {
       setEditingCards(false);
       setPhase("confirm");
     } catch (err) {
-      const msg =
-        err instanceof DOMException && err.name === "AbortError"
-          ? "That took too long — the card reader may be waking up. Try again."
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong";
-      setError(msg);
+      setError(errorMessage(err));
       setPhase("idle");
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -235,21 +214,19 @@ export function HandLogger({ target }: { target: Target }) {
     setEvaluating(true);
     setError("");
     const prevLabel = labelFor(players, tie);
-    const res = await apiFetch("/hands/evaluate", token, {
-      method: "POST",
-      body: JSON.stringify({
+    let r: EvalResult;
+    try {
+      r = await send("POST", "/hands/evaluate", {
         player1_cards: players[0].hole_cards,
         community_cards: board,
         player2_cards: players[1].hole_cards,
-      }),
-    });
-    const body = await res.json().catch(() => null);
-    setEvaluating(false);
-    if (!res.ok) {
-      setError(apiError(body, "Couldn't determine the winner"));
+      });
+    } catch (err) {
+      setError(errorMessage(err));
       return;
+    } finally {
+      setEvaluating(false);
     }
-    const r = body as EvalResult;
     const next = players.map((p, i) => ({
       ...p,
       won: Boolean(r.players[i]?.won),
@@ -428,32 +405,26 @@ export function HandLogger({ target }: { target: Target }) {
       notes: notes.trim() || null,
       winning_hand: winningHand,
     };
-    let res: Response;
-    if (isEdit) {
-      res = await apiFetch(`/hands/${editHandId}`, token, {
-        method: "PATCH",
-        body: JSON.stringify({
-          ...common,
-          location: location.trim() || null,
-          save_to_personal: saveToPersonal,
-        }),
-      });
-    } else if (isPersonal) {
-      res = await apiFetch(`/me/hands`, token, {
-        method: "POST",
-        body: JSON.stringify({ ...common, location: location.trim() || null }),
-      });
-    } else {
-      res = await apiFetch(`/groups/${groupId}/hands`, token, {
-        method: "POST",
-        body: JSON.stringify({ ...common, session_id: sessionId, save_to_personal: saveToPersonal }),
-      });
-    }
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      router.push(`/app/hands/${isEdit ? editHandId : body.id}`);
-    } else {
-      setError(apiError(body, isEdit ? "Couldn't save your changes" : "Couldn't save the hand"));
+    try {
+      const saved = isEdit
+        ? await send<{ id: string }>("PATCH", `/hands/${editHandId}`, {
+            ...common,
+            location: location.trim() || null,
+            save_to_personal: saveToPersonal,
+          })
+        : isPersonal
+          ? await send<{ id: string }>("POST", "/me/hands", {
+              ...common,
+              location: location.trim() || null,
+            })
+          : await send<{ id: string }>("POST", `/groups/${groupId}/hands`, {
+              ...common,
+              session_id: sessionId,
+              save_to_personal: saveToPersonal,
+            });
+      router.push(`/app/hands/${saved.id}`);
+    } catch (err) {
+      setError(errorMessage(err)); // everything they entered is still there
       setPhase("confirm");
     }
   }
@@ -532,7 +503,7 @@ export function HandLogger({ target }: { target: Target }) {
             />
             Take / upload a photo
           </label>
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {shownError && <p className="text-sm text-red-400">{shownError}</p>}
         </div>
       )}
 
@@ -716,7 +687,7 @@ export function HandLogger({ target }: { target: Target }) {
             </label>
           )}
 
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {shownError && <p className="text-sm text-red-400">{shownError}</p>}
 
           <div className="flex gap-2">
             <button

@@ -16,11 +16,10 @@ STATUS_REMOVED = "removed"
 
 class Group(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "groups"
+    __table_args__ = (UniqueConstraint("invite_code", name="uq_groups_invite_code"),)
 
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    invite_code: Mapped[str] = mapped_column(
-        Text, unique=True, nullable=False, index=True
-    )
+    invite_code: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     currency: Mapped[str] = mapped_column(Text, nullable=False, default="ILS")
     created_by: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("users.id"), nullable=False

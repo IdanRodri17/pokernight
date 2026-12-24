@@ -1,4 +1,8 @@
 """Auth flow: signup, duplicate guard, login, and the JWT-protected /auth/me."""
+import datetime as dt
+import uuid
+
+from app import security
 
 
 def signup(client, email="alice@example.com", password="password123", name="Alice"):
@@ -50,3 +54,11 @@ def test_me_returns_the_current_user(client):
     r = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert r.json()["email"] == "alice@example.com"
+
+
+def test_an_expired_token_is_refused(client, monkeypatch):
+    user = signup(client).json()["user"]
+    monkeypatch.setattr(security, "TOKEN_TTL", dt.timedelta(seconds=-1))
+    token = security.create_access_token(uuid.UUID(user["id"]))
+    r = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 401

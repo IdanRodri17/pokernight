@@ -1,0 +1,17 @@
+# Lint rules for the API. Run with: ruff check .
+target-version = "py311"
+line-length = 100
+# Migrations are generated from a template and never edited after release.
+extend-exclude = ["alembic/versions"]
+
+[lint]
+select = [
+  "E4", "E7", "E9", # syntax and import errors
+  "F",              # pyflakes: unused names, undefined names
+  "B",              # bugbear: likely bugs
+  "I",              # import order
+  "UP",             # outdated syntax
+]
+ignore = [
+  "B008", # FastAPI declares dependencies as call defaults: `Depends(...)`, `File(...)`
+]

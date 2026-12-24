@@ -79,7 +79,7 @@ cd backend
 python -m venv .venv && source .venv/Scripts/activate   # Windows Git Bash
 pip install -r requirements.txt
 # point DATABASE_URL at a local Postgres, then:
-alembic upgrade head
+alembic upgrade heads
 uvicorn app.main:app --reload
 
 # Frontend (Node 22)

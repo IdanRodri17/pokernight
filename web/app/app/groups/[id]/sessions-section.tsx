@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
 
-import { apiFetch } from "@/lib/api";
+import { today } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
+import { ErrorNote } from "@/lib/states";
+import { useAction, useApi, useApiSend } from "@/lib/use-api";
 
 type SessionSummary = {
   id: string;
@@ -24,33 +24,18 @@ export function SessionsSection({
   groupId: string;
   currency: string;
 }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
   const router = useRouter();
-  const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
-  const [creating, setCreating] = useState(false);
+  const { data: sessions, error } = useApi<SessionSummary[]>(`/groups/${groupId}/sessions`);
+  const send = useApiSend();
+  const { run, busy, error: createError } = useAction();
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/sessions`, token);
-    if (res.ok) setSessions(await res.json());
-  }, [token, groupId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function newSession() {
-    setCreating(true);
-    const res = await apiFetch(`/groups/${groupId}/sessions`, token, {
-      method: "POST",
-      body: JSON.stringify({}),
+  function newSession() {
+    run(async () => {
+      const session = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {
+        played_on: today(),
+      });
+      router.push(`/app/sessions/${session.id}`);
     });
-    setCreating(false);
-    if (res.ok) {
-      const s = await res.json();
-      router.push(`/app/sessions/${s.id}`);
-    }
   }
 
   return (
@@ -59,13 +44,20 @@ export function SessionsSection({
         <h2 className="text-sm font-semibold text-neutral-400">Sessions</h2>
         <button
           onClick={newSession}
-          disabled={creating}
+          disabled={busy}
           className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
         >
           + New session
         </button>
       </div>
-      {sessions === null ? (
+      {createError && (
+        <div className="mb-2">
+          <ErrorNote>{createError}</ErrorNote>
+        </div>
+      )}
+      {error ? (
+        <ErrorNote>{error.message}</ErrorNote>
+      ) : !sessions ? (
         <p className="text-sm text-neutral-600">Loading…</p>
       ) : sessions.length === 0 ? (
         <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">
