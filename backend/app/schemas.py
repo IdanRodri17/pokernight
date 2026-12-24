@@ -129,6 +129,13 @@ class GroupDetail(BaseModel):
     members: list[GroupMemberOut] = []
 
 
+class InvitePreview(BaseModel):
+    group_id: uuid.UUID
+    group_name: str
+    host: GroupPlayer | None
+    member_count: int
+
+
 # --- Cash sessions (Phase 1, Step 4). Money is integer minor units. ---
 
 

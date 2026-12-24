@@ -28,6 +28,10 @@ type Group = {
   open_session_id: string | null;
 };
 
+/** The invite code, also from a whole link or the message it came in. */
+const codeFrom = (text: string) =>
+  (text.match(/\/join\/([^/?#\s]+)/)?.[1] ?? text.trim()).slice(0, 16).toUpperCase();
+
 /** In code a "group", to the players a table. */
 export function Groups() {
   const { data: groups, error } = useApi<Group[]>("/groups");
@@ -216,11 +220,13 @@ function JoinSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Join a table" onClose={onClose}>
       <form onSubmit={join} className="flex flex-col gap-4">
-        <Field label="Invite code" hint="Whoever invited you finds it on their table, under Invite.">
+        <Field
+          label="Invite code or link"
+          hint="Whoever invited you finds it on their table, under Invite."
+        >
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={16}
+            onChange={(e) => setCode(codeFrom(e.target.value))}
             data-focus
             autoCapitalize="characters"
             autoComplete="off"

@@ -113,7 +113,9 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         {tab === "hands" && <HandsSection groupId={groupId} />}
         {tab === "activity" && <FeedSection groupId={groupId} currency={group.currency} />}
       </ClothScreen>
-      {inviting && <InviteSheet code={group.invite_code} onClose={() => setInviting(false)} />}
+      {inviting && (
+        <InviteSheet group={group} refresh={() => mutate()} onClose={() => setInviting(false)} />
+      )}
     </ChipColors>
   );
 }

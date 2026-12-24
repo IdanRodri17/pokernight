@@ -14,6 +14,7 @@ from app.routers import (
     groups,
     hands,
     health,
+    invites,
     leaderboard,
     me,
     odds,
@@ -34,6 +35,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(public.router)
+app.include_router(invites.router)
 app.include_router(groups.router)
 app.include_router(sessions.router)
 app.include_router(leaderboard.router)
