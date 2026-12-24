@@ -30,6 +30,7 @@ from app.schemas import (
     BuyInCreate,
     BuyInOut,
     CashOutSet,
+    GroupMemberOut,
     SessionCreate,
     SessionOut,
     SessionPlayerOut,
@@ -111,7 +112,9 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
         select(BuyIn).where(BuyIn.session_id == session.id).order_by(BuyIn.created_at)
     ).all()
     members = db.scalars(
-        select(GroupMember).where(GroupMember.group_id == session.group_id)
+        select(GroupMember)
+        .where(GroupMember.group_id == session.group_id)
+        .order_by(GroupMember.created_at, GroupMember.id)
     ).all()
     names = {m.user_id: m.display_name for m in members}
     guest_ids = set(
@@ -124,9 +127,7 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
     caller_role = next((m.role for m in members if m.user_id == caller_id), None)
     is_host = caller_role == ROLE_HOST
     can_rename = is_host or session.created_by == caller_id
-    currency = (
-        db.scalar(select(Group.currency).where(Group.id == session.group_id)) or "ILS"
-    )
+    group = db.get(Group, session.group_id)
     by_user: dict[uuid.UUID, list[BuyIn]] = defaultdict(list)
     for b in buyins:
         by_user[b.user_id].append(b)
@@ -158,7 +159,8 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
     return SessionOut(
         id=session.id,
         group_id=session.group_id,
-        currency=currency,
+        group_name=group.name,
+        currency=group.currency,
         title=session.title,
         location=session.location,
         played_on=session.played_on,
@@ -167,6 +169,17 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
         is_host=is_host,
         can_rename=can_rename,
         players=out_players,
+        members=[
+            GroupMemberOut(
+                user_id=m.user_id,
+                display_name=m.display_name,
+                role=m.role,
+                status=m.status,
+                is_guest=m.user_id in guest_ids,
+            )
+            for m in members
+            if m.status == STATUS_ACTIVE
+        ],
         total_buy_ins=total_buy,
         total_cash_outs=total_cash,
         balance=total_cash - total_buy,

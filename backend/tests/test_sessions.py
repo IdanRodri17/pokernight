@@ -225,6 +225,8 @@ def test_own_cash_out_needs_no_confirmation_but_the_hosts_does(client):
     host, member, gid = _host_and_member(client)
     night = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(host)).json()
     assert night["started_at"]
+    assert night["group_name"] == "G"
+    assert {m["display_name"] for m in night["members"]} == {"Host", "Dana"}
     url = f"/sessions/{night['id']}"
     dana = client.get("/auth/me", headers=_auth(member)).json()["id"]
 

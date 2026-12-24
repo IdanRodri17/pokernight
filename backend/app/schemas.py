@@ -179,6 +179,7 @@ class SessionSummary(BaseModel):
 class SessionOut(BaseModel):
     id: uuid.UUID
     group_id: uuid.UUID
+    group_name: str
     currency: str
     title: str | None = None
     location: str | None = None
@@ -188,6 +189,7 @@ class SessionOut(BaseModel):
     is_host: bool = False
     can_rename: bool = False
     players: list[SessionPlayerOut] = []
+    members: list[GroupMemberOut] = []  # everyone who could play, in the order they joined
     total_buy_ins: int
     total_cash_outs: int
     balance: int
@@ -500,6 +502,7 @@ class HandOut(BaseModel):
 
 class HandSummary(BaseModel):
     id: uuid.UUID
+    group_id: uuid.UUID | None = None  # None for a hand only its player has
     board: list[str] = []
     pot: int | None = None
     currency: str = "ILS"  # the hand's group currency (or ILS for personal)

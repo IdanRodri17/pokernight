@@ -320,6 +320,7 @@ def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
     return [
         HandSummary(
             id=h.id,
+            group_id=h.group_id,
             board=h.board,
             pot=h.pot,
             currency=currency_for(h),
