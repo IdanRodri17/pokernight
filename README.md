@@ -81,11 +81,12 @@ docker compose up --build
 The app is at http://localhost:3000 and the documentation of the API at
 http://localhost:8000/docs.
 
-Without Docker you need Python 3.11, Node 22 and a Postgres. Copy
-[`.env.example`](./.env.example) to `.env` first.
+To run the app itself without Docker you need Python 3.11, Node 22 and a Postgres. The
+settings in [`.env.example`](./.env.example) fit the one from `docker compose up -d postgres`.
 
 ```bash
 cd backend
+cp ../.env.example .env
 pip install -r requirements-dev.txt
 alembic upgrade heads
 uvicorn app.main:app --reload
@@ -93,6 +94,7 @@ uvicorn app.main:app --reload
 
 ```bash
 cd web
+cp ../.env.example .env.local
 npm install
 npm run dev
 ```
