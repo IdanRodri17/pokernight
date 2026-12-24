@@ -3,7 +3,7 @@ fastapi>=0.115,<0.116
 uvicorn[standard]>=0.31,<0.35
 sqlalchemy>=2.0,<2.1
 alembic>=1.13,<1.15
-psycopg[binary]>=3.2,<4
+psycopg[binary]>=3.3.10,<4
 pydantic>=2.8,<3
 pydantic-settings>=2.4,<3
 
