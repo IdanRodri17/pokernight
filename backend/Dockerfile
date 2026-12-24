@@ -4,8 +4,8 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-# For the hand-card PNG renderer (Pillow): DejaVu Sans has clean text + suit
-# glyphs, and fribidi draws Hebrew and Arabic names in the right direction.
+# For the pictures (Pillow): fribidi writes Hebrew and Arabic names in the right
+# direction, and DejaVu has the letters that our own font (app/assets/fonts) doesn't.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends fonts-dejavu-core libfribidi0 \
     && rm -rf /var/lib/apt/lists/*
