@@ -30,6 +30,12 @@ services:
       CORS_ORIGINS: https://${DOMAIN}
       MEDIA_DIR: /app/media
       ROOT_PATH: /backend
+      # Optional: without a mail server nobody is offered a new password.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       # Take the visitor's address from the gateway's header. Safe here: only Caddy can
       # reach the API from outside, and it replaces what visitors put in that header.
       FORWARDED_ALLOW_IPS: "*"

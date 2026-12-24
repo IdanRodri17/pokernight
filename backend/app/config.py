@@ -4,6 +4,8 @@ All settings come from the environment (or a local .env file). In Docker the
 values are injected by docker-compose; for local dev, copy .env.example to
 backend/.env.
 """
+from email.headerregistry import Address
+
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -47,6 +49,20 @@ class Settings(BaseSettings):
     # in Docker a named volume is mounted here. Swap MediaStorage to S3 later.
     media_dir: str = "media"
 
+    # The mail server for "Forgot your password?". Any SMTP server works. Without one,
+    # dev writes emails to the log, and production doesn't offer a new password.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # The sender's address, e.g. noreply@your-domain. The mail server must accept it.
+    mail_from: str = ""
+
+    @property
+    def web_url(self) -> str:
+        """Where people open the web app, for links in emails: the first CORS origin."""
+        return self.cors_origins_list[0].rstrip("/")
+
     @property
     def is_dev(self) -> bool:
         return self.environment.lower() == "dev"
@@ -64,6 +80,21 @@ class Settings(BaseSettings):
             self.database_url = "postgresql+psycopg://" + url[len("postgres://"):]
         elif url.startswith("postgresql://"):
             self.database_url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return self
+
+    @model_validator(mode="after")
+    def _check_mail_config(self) -> "Settings":
+        if bool(self.smtp_host) != bool(self.mail_from):
+            raise ValueError("To send emails, set both SMTP_HOST and MAIL_FROM.")
+        if self.mail_from:
+            try:
+                domain = Address(addr_spec=self.mail_from).domain
+            except Exception:
+                domain = ""
+            if not domain:
+                raise ValueError("MAIL_FROM must be only an address, e.g. noreply@example.com")
+            if not self.cors_origins_list:
+                raise ValueError("Links in emails need CORS_ORIGINS: the address of the web app.")
         return self
 
     @model_validator(mode="after")
