@@ -1,100 +1,119 @@
 # PokerNight
 
-The operating system for a recurring home poker game — run the night, settle up
-in seconds, and keep the lifetime bragging rights. Card recognition (via the
-existing **PokerVision** service) is one feature; the spine is the money ledger.
+[![CI](https://github.com/IdanRodri17/pokernight/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/IdanRodri17/pokernight/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/IdanRodri17/pokernight/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/IdanRodri17/pokernight/actions/workflows/codeql.yml)
 
-> Full product spec: [`PokerNight_build_spec.md`](./PokerNight_build_spec.md) ·
-> build playbook: [`PokerNight_claude_code_prompts.md`](./PokerNight_claude_code_prompts.md)
+PokerNight runs a home poker game. It keeps track of who bought in for how much, works
+out who pays whom at the end, and remembers who has really been winning all year.
 
-## Status
+## What it does
 
-**Phase 1 — the Ledger (in progress).** The money spine is built end-to-end: a
-group can run a full cash night, self-report buy-ins and cash-outs, get blocked
-on a miscount, settle up with minimal who-pays-whom transfers, and see the
-lifetime leaderboard with head-to-head records.
+- **The night.** Everybody enters their own buy-ins and chips on their own phone. Friends
+  without an account play as guests.
+- **Settling up.** A night closes when the money adds up, or when the host closes it
+  anyway. Then the app works out who pays whom, with at most one payment fewer than there
+  are players.
+- **Standings.** Profit, win rate, streaks and head-to-head for every table: this month,
+  this year or since the first game.
+- **Your bankroll.** Results from all your tables and from games you played elsewhere, as
+  a graph and as a CSV file.
+- **Hands.** Photograph the cards. The app reads them, says who won, and draws a picture
+  to share. `/winner` does the same for people without an account.
 
-Shipped so far:
+It's a web app that installs on a phone like any other app.
 
-- **Auth** — Auth.js v5 (Credentials + JWT) on the web, a dedicated `API_JWT_SECRET`
-  (HS256) verified by the backend; protected `/app`, public landing + login/signup.
-- **Guest winner identifier** — a public, no-signup `/winner` route that runs the
-  PokerVision pipeline and nudges sign-up (the conversion hook).
-- **Groups & membership** — create, join by invite code, group dashboard, host
-  controls, host-managed **guest players**.
-- **Cash sessions** — live session screen with self-reported buy-ins / rebuys /
-  cash-out, derived per-player net, and a live balance indicator.
-- **Session lifecycle** — confirm, host close, and a **balance check** that blocks
-  a close when cash-outs don't equal buy-ins (with a per-player breakdown and an
-  explicit host override).
-- **Settlement** — on close, the minimal set of transfers is computed (greedy debt
-  simplification) and shown on a who-pays-whom screen with payment deep-links and
-  mark-as-paid.
-- **Leaderboard & head-to-head** — a group-scoped, all-time / this-year / this-month
-  leaderboard (net profit, biggest night, win rate, sessions, buy-in volume, most
-  rebuys, current streak), a per-member stats screen, and a head-to-head comparator
-  ("you've taken ₪230 off Mike this year").
+## How it's built
 
-Up next: the personal **bankroll tracker** (Phase 1B) and the social **feed**
-(Phase 2). See [`PokerNight_build_spec.md`](./PokerNight_build_spec.md) §13 for the
-full build order.
-
-## Architecture
-
-A monorepo with two apps. The card detector is **not** in here — it's the
-separate PokerVision service this app will call over HTTP in Phase 3.
-
-```
-pokernight/
-├── backend/   FastAPI · SQLAlchemy 2.0 · Alembic · Postgres   (the API + DB)
-├── web/       Next.js (App Router) · TypeScript · Tailwind     (the UI)
-└── docker-compose.yml   postgres + api + web
+```mermaid
+flowchart LR
+    browser["Browser"] -->|pages and login| web["web<br/>Next.js 16, React 19"]
+    browser -->|data| api["api<br/>FastAPI, SQLAlchemy 2"]
+    web -->|checks the password| api
+    api --> db[("Postgres 16")]
+    api --> pictures[("Pictures of hands")]
+    api -->|photos of cards| vision["PokerVision<br/>a separate service"]
 ```
 
-- **Money is stored as integer minor units** (agorot/cents) — never floats.
-- Backend is stateless; all state lives in Postgres.
-- Config comes from the environment (strict CORS, never `*`).
+| Folder | What's in it |
+|---|---|
+| `backend/` | The API. The rules of the game (settling up, streaks, bankroll) are in `app/services`, away from the web and mostly from the database, so they are easy to test. |
+| `web/` | The app. Screens are in `app`, what they share is in `lib`, browser tests are in `e2e`. |
+| `video/` | The promo video, made with Remotion. |
 
-## Quick start (Docker)
+## Decisions
 
-Requires **Docker Desktop** running.
+- **Money is whole cents or agorot.** Never a floating-point number, so nothing gets lost
+  in rounding.
+- **Results are worked out, not stored.** The database keeps buy-ins and cash-outs.
+  Results, standings and streaks come from those every time, so they can't contradict
+  each other.
+- **Outsiders get "not found", never "forbidden".** Nobody can find out which tables,
+  nights or hands exist.
+- **No tap fails silently.** Poker happens on phones with bad reception. Every screen says
+  what went wrong and lets you try again, and what you typed is still there.
+- **Hebrew names are tested.** Inside an English sentence they can turn "Dana pays דניאל"
+  around, and then the wrong person pays.
+
+## Checks
+
+Every pull request has to pass these:
+
+| Check | What it does |
+|---|---|
+| API | Ruff, then the tests. It fails under 90% coverage. |
+| Migrations | Upgrades an empty Postgres, compares it with the models, rolls everything back and applies it again. |
+| Web | Types, ESLint, unit tests and a production build. |
+| Browser | Playwright plays a whole night on a phone-sized screen, from signing up to the last payment. |
+| CodeQL | Looks for security holes in the Python, the TypeScript and the workflows. |
+
+Dependabot proposes updates once a week.
+
+## Run it
+
+With Docker:
 
 ```bash
 docker compose up --build
 ```
 
-Then:
-- Web → http://localhost:3000
-- API → http://localhost:8000  (docs at `/docs`)
-- Health → http://localhost:8000/health → `{"status":"ok","database":"connected"}`
+The app is at http://localhost:3000 and the documentation of the API at
+http://localhost:8000/docs.
 
-The `api` service waits for Postgres to be healthy, runs Alembic migrations, then
-starts. Stop with `docker compose down` (add `-v` to also drop the database).
-
-## Local dev (without Docker)
+Without Docker you need Python 3.11, Node 22 and a Postgres. Copy
+[`.env.example`](./.env.example) to `.env` first.
 
 ```bash
-# Backend (Python 3.11)
 cd backend
-python -m venv .venv && source .venv/Scripts/activate   # Windows Git Bash
-pip install -r requirements.txt
-# point DATABASE_URL at a local Postgres, then:
+pip install -r requirements-dev.txt
 alembic upgrade heads
 uvicorn app.main:app --reload
+```
 
-# Frontend (Node 22)
+```bash
 cd web
 npm install
 npm run dev
 ```
 
-Copy [`.env.example`](./.env.example) to `.env` and adjust as needed.
+## Tests
 
-## Environment variables
+```bash
+cd backend && ruff check . && pytest -n auto
+cd web && npm run typecheck && npm run lint && npm test
+```
 
-| Variable | Used by | Purpose |
-|---|---|---|
-| `DATABASE_URL` | backend | SQLAlchemy/psycopg Postgres URL |
-| `API_JWT_SECRET` | backend | HS256 secret for the API JWT (set in P1) |
-| `CORS_ORIGINS` | backend | Comma-separated allowed origins (never `*`) |
-| `NEXT_PUBLIC_API_URL` | web | Base URL the frontend calls the API at |
+The browser tests play against an app that is already running, such as the one from
+`docker compose up`:
+
+```bash
+cd web
+npx playwright install chromium
+npm run test:e2e
+```
+
+## More
+
+- [`DEPLOY.md`](./DEPLOY.md): how to run it on Render or on your own server
+- [`PokerNight_build_spec.md`](./PokerNight_build_spec.md): the plan the app is built from
+- [`PokerNight_claude_code_prompts.md`](./PokerNight_claude_code_prompts.md): the steps it
+  was built in
