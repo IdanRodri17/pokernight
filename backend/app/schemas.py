@@ -225,6 +225,23 @@ class SettlementUpdate(BaseModel):
     status: Literal["pending", "paid"]
 
 
+class ExpenseCreate(BaseModel):
+    description: str = Field(min_length=1, max_length=80)
+    amount: int = Field(gt=0)  # minor units
+    paid_by: uuid.UUID | None = None  # the caller by default
+    # Everyone who plays that night by default.
+    split_between: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=100)
+
+
+class ExpenseOut(BaseModel):
+    id: uuid.UUID
+    description: str
+    amount: int
+    paid_by: GroupPlayer
+    split_between: list[GroupPlayer] | None  # None: everyone who plays
+    can_remove: bool
+
+
 # --- Leaderboard + head-to-head (Phase 1, Step 7). Money is integer minor units. ---
 
 

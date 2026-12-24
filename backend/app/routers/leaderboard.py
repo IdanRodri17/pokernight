@@ -20,7 +20,6 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.models.group import STATUS_ACTIVE, Group, GroupMember
 from app.models.session import STATUS_CLOSED, BuyIn, GameSession, SessionPlayer
-from app.models.settlement import Settlement
 from app.models.user import User
 from app.schemas import (
     HeadToHeadOut,
@@ -28,6 +27,7 @@ from app.schemas import (
     LeaderboardEntryOut,
     LeaderboardOut,
 )
+from app.services.settle_up import poker_payments
 from app.services.streak import current_streak
 
 router = APIRouter(prefix="/groups", tags=["leaderboard"])
@@ -226,21 +226,13 @@ def head_to_head(
     a_paid_b = 0
     b_paid_a = 0
     count = 0
-    if session_ids:
-        setts = db.scalars(
-            select(Settlement).where(
-                Settlement.session_id.in_(session_ids),
-                Settlement.from_user.in_([a, b]),
-                Settlement.to_user.in_([a, b]),
-            )
-        ).all()
-        for s in setts:
-            if s.from_user == a and s.to_user == b:
-                a_paid_b += s.amount
-                count += 1
-            elif s.from_user == b and s.to_user == a:
-                b_paid_a += s.amount
-                count += 1
+    for payer, payee, amount in poker_payments(db, session_ids):
+        if (payer, payee) == (a, b):
+            a_paid_b += amount
+            count += 1
+        elif (payer, payee) == (b, a):
+            b_paid_a += amount
+            count += 1
 
     guest_ids = _guest_ids(db, {a, b})
     return HeadToHeadOut(

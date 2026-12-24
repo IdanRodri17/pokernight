@@ -7,6 +7,7 @@ import { Screen } from "@/lib/screen";
 import { Empty } from "@/lib/states";
 import { WinnerCard } from "@/lib/winner-card";
 
+import { Expenses } from "./expenses";
 import type { Night } from "./night";
 import { Payments } from "./payments";
 import { PlayerLine } from "./player-line";
@@ -79,6 +80,9 @@ export function ClosedNight({ night, action }: { night: Night; action: React.Rea
 
         <div className="flex flex-col gap-3">
           <Payments night={night} incomplete={missing} />
+          <div className="my-3 px-2">
+            <Expenses night={night} />
+          </div>
           <Link href={`/app/sessions/${night.id}/log-hand`} className={SECONDARY}>
             Log a hand from this night
           </Link>

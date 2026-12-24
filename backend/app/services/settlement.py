@@ -14,8 +14,9 @@ def simplify_debts(
     """nets: (user_id, net_minor_units). Returns (from_user, to_user, amount)."""
     creditors = [[u, n] for u, n in nets if n > 0]  # owed money
     debtors = [[u, -n] for u, n in nets if n < 0]  # owe money (positive amounts)
-    creditors.sort(key=lambda x: x[1], reverse=True)
-    debtors.sort(key=lambda x: x[1], reverse=True)
+    # The id decides between equal amounts, so the same night always gives the same payments.
+    creditors.sort(key=lambda x: (-x[1], x[0]))
+    debtors.sort(key=lambda x: (-x[1], x[0]))
 
     transfers: list[tuple[uuid.UUID, uuid.UUID, int]] = []
     i = j = 0

@@ -27,6 +27,7 @@ import { useUserId } from "@/lib/use-user-id";
 import { AddPlayerSheet } from "./add-player-sheet";
 import { BuyInForm } from "./buy-in-form";
 import { CashOutForm } from "./cash-out-form";
+import { Expenses } from "./expenses";
 import { type Night, type Player, type Write, inSeatOrder } from "./night";
 import { PlayerLine } from "./player-line";
 import { PlayerSheet } from "./player-sheet";
@@ -140,6 +141,8 @@ export function OpenNight({
           </ul>
         </section>
       )}
+
+      <Expenses night={night} />
 
       {night.is_host && !allSquare && (
         <button

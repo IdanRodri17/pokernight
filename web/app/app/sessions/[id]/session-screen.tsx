@@ -11,11 +11,8 @@ import { ErrorNote, ScreenState } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
 
 import { ClosedNight } from "./closed-night";
-import { type Night, type Write, inSeatOrder } from "./night";
+import { LIVE_REFRESH_MS, type Night, type Write, inSeatOrder } from "./night";
 import { OpenNight } from "./open-night";
-
-/** While a night is open several phones edit it, so keep checking for changes. */
-const LIVE_REFRESH_MS = 10_000;
 
 export function SessionScreen({ sessionId }: { sessionId: string }) {
   const {
