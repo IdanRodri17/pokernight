@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { SMALL } from "@/lib/button";
+import { SECONDARY, SMALL } from "@/lib/button";
 import { HandGallery, type HandSummary } from "@/lib/hand-gallery";
 import { Icon } from "@/lib/icons";
 import { Screen } from "@/lib/screen";
@@ -23,6 +23,9 @@ export function MyHands() {
         </Link>
       }
     >
+      <Link href="/app/odds" className={SECONDARY}>
+        <Icon name="percent" size={20} /> See who&apos;s ahead
+      </Link>
       {error ? (
         <ErrorNote>{error.message}</ErrorNote>
       ) : !hands ? (

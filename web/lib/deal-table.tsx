@@ -11,6 +11,8 @@ export type DealSeat = {
   name: string;
   made?: string | null;
   won: boolean;
+  chance?: number | null;
+  stale?: boolean;
   onName?: () => void;
 };
 
