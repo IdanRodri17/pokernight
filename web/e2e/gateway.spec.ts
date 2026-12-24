@@ -16,8 +16,8 @@ test("after ten wrong passwords, logging in says to wait", async ({ page, reques
   for (const guess of await Promise.all(guesses)) expect(guess.status()).toBe(401);
 
   await page.goto("/login");
-  await page.getByPlaceholder("Email").fill(email);
-  await page.getByPlaceholder("Password").fill(password);
+  await page.locator("input[type=email]").fill(email);
+  await page.locator("input[type=password]").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByText("Too many wrong passwords.", { exact: false })).toBeVisible();
 });
