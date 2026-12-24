@@ -11,6 +11,7 @@ from app.observability import RequestLog, configure_logging
 from app.routers import (
     account,
     auth,
+    demo,
     expenses,
     feed,
     game_nights,
@@ -53,6 +54,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(demo.router)
 app.include_router(account.router)
 app.include_router(public.router)
 app.include_router(invites.router)

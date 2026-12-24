@@ -63,13 +63,13 @@ def delete_account(db: Session, user: User) -> set[uuid.UUID]:
         db.scalars(select(Hand.id).where(Hand.logged_by == user.id, Hand.group_id.is_(None)))
     )
     at_abandoned = set(db.scalars(select(Hand.id).where(Hand.group_id.in_(abandoned))))
-    _delete_with_contents(db, Group.__table__, abandoned)
-    _delete_with_contents(db, Hand.__table__, private)
+    delete_with_contents(db, Group.__table__, abandoned)
+    delete_with_contents(db, Hand.__table__, private)
     # Everything else with their id on it goes, also from tables that are added later.
     for table in Base.metadata.sorted_tables:
         if "user_id" in table.c and table.name not in SHARED:
             theirs = db.scalars(select(table.c.id).where(table.c.user_id == user.id)).all()
-            _delete_with_contents(db, table, theirs)
+            delete_with_contents(db, table, theirs)
     renamed = _take_name_off(db, user)
 
     # What is left is a guest: a name without an email or a password, so nobody can log
@@ -82,7 +82,7 @@ def delete_account(db: Session, user: User) -> set[uuid.UUID]:
     return private | at_abandoned | renamed
 
 
-def _delete_with_contents(db: Session, table: Table, ids: Collection[uuid.UUID]) -> None:
+def delete_with_contents(db: Session, table: Table, ids: Collection[uuid.UUID]) -> None:
     """Delete rows, and first everything that refers to them. It follows the foreign keys,
     so tables that are added later are covered too."""
     if not ids:
@@ -91,7 +91,7 @@ def _delete_with_contents(db: Session, table: Table, ids: Collection[uuid.UUID])
         for key in other.foreign_keys:
             if key.column.table is table:
                 contents = db.scalars(select(other.c.id).where(key.parent.in_(ids))).all()
-                _delete_with_contents(db, other, contents)
+                delete_with_contents(db, other, contents)
     db.execute(delete(table).where(table.c.id.in_(ids)))
 
 

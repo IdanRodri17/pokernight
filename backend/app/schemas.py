@@ -27,6 +27,7 @@ class UserOut(BaseModel):
     display_name: str
     avatar_url: str | None = None
     currency: str = "ILS"
+    is_demo: bool = False
 
 
 class UserUpdate(BaseModel):
@@ -52,6 +53,13 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class DemoLogin(BaseModel):
+    """Signs the visitor in to a demo account, through the ordinary login."""
+
+    email: EmailStr
+    password: str
 
 
 # --- Guest winner identifier (P-Guest) ---

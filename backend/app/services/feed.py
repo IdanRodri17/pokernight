@@ -34,14 +34,14 @@ def winner(user_id: uuid.UUID | None, name: str) -> dict:
 
 def emit_session_result(
     db: Session, session: GameSession, results: list[tuple[uuid.UUID, str, int]], buy_ins: int
-) -> None:
+) -> FeedEvent | None:
     """Tell the group who won the night. `results` holds each player's id, name and net.
 
     Only the winner is named: the feed is for bragging, not for shaming."""
     if not results:
-        return  # nobody was cashed out, so there is no result to tell
+        return None  # nobody was cashed out, so there is no result to tell
     won = max(net for *_, net in results)
-    emit(
+    return emit(
         db,
         session.group_id,
         TYPE_SESSION_RESULT,

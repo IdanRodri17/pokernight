@@ -1,4 +1,5 @@
-"""Limits on what is worth abusing: guessing passwords, mass sign-ups, photo reading.
+"""Limits on what is worth abusing: guessing passwords, mass sign-ups, photo reading,
+demo tables.
 
 Counted in memory, so every replica of the API counts for itself: with three
 replicas the real limit is up to three times higher. Off in dev, where the tests
@@ -38,7 +39,7 @@ def visitor(request: Request) -> str | None:
 @lru_cache
 def _warn_once() -> None:
     log.warning(
-        "Can't see visitors' own addresses, so sign-ups and photos are not limited. "
+        "Can't see visitors' own addresses, so sign-ups, photos and demos are not limited. "
         "Check FORWARDED_ALLOW_IPS and the gateway (see docs/kubernetes.md)."
     )
 
@@ -87,3 +88,4 @@ failed_logins = Limit(10, minutes=15)
 # By visitor(). Friends at one table share the host's Wi-Fi, so leave room for them.
 signups = Limit(30, minutes=60)
 photos = Limit(30, minutes=60)
+demos = Limit(30, minutes=60)
