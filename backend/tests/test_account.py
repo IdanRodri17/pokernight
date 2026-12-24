@@ -1,6 +1,6 @@
 """Leaving PokerNight: taking your data along, and being forgotten."""
 from contextlib import closing, contextmanager
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -307,5 +307,117 @@ def test_the_export_has_everything_about_you(client, media):
 def test_the_export_of_an_empty_account(client):
     me, _ = _signup(client, "Zebedee")
     data = client.get("/me/export", headers=me).json()
-    for part in ("tables", "nights", "payments", "your_own_games", "hands"):
-        assert data[part] == []
+    assert [part for part, content in data.items() if content] == ["exported_at", "you"]
+
+
+def _what_friends_do(client, table, me, my_id, dana, dana_id):
+    """A planned game, a night with a tab, and some talk about it. Dana hosts."""
+    in_two_days = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    game = {"starts_at": in_two_days, "location": "Dana's place"}
+    plan = client.post(f"/groups/{table['id']}/game-nights", json=game, headers=dana).json()
+    client.put(f"/game-nights/{plan['id']}/answer", json={"answer": "going"}, headers=me)
+
+    bought_in = {my_id: (100, None), dana_id: (100, None)}
+    night = _night(client, table, dana, bought_in, close=False)
+    for what, paid_by, split_between in (
+        ("Pizza", my_id, None),
+        ("Flowers", dana_id, [dana_id]),  # nothing to do with me
+        ("Beer", dana_id, [my_id, dana_id]),
+    ):
+        cost = {
+            "description": what,
+            "amount": 6000,
+            "paid_by": paid_by,
+            "split_between": split_between,
+        }
+        r = client.post(f"/sessions/{night}/expenses", json=cost, headers=dana)
+        assert r.status_code == 201, r.text
+    for user_id in (my_id, dana_id):
+        cash_out = {"amount": 100, "user_id": user_id}
+        client.put(f"/sessions/{night}/cashout", json=cash_out, headers=dana)
+    assert client.post(f"/sessions/{night}/close", headers=dana).status_code == 200
+
+    (result,) = client.get(f"/groups/{table['id']}/feed", headers=me).json()
+    client.post(f"/feed/{result['id']}/comments", json={"text": "Boring!"}, headers=me)
+    client.post(f"/feed/{result['id']}/comments", json={"text": "Not for me"}, headers=dana)
+    client.post(f"/feed/{result['id']}/reactions", json={"emoji": "🔥"}, headers=me)
+    return night
+
+
+def test_the_export_covers_every_feature(client):
+    me, my_id = _signup(client, "Zebedee")
+    dana, dana_id = _signup(client, "Dana")
+    table = _table(client, dana)
+    _join(client, table, me)
+    _what_friends_do(client, table, me, my_id, dana, dana_id)
+    omaha = {
+        "game_type": "omaha",
+        "board": ["AS", "KS", "QS", "2D", "3C"],
+        "players": [{"name": "Me", "hole_cards": ["JS", "10S", "4D", "4C"], "won": True}],
+    }
+    assert client.post("/me/hands", json=omaha, headers=me).status_code == 201
+
+    data = client.get("/me/export", headers=me).json()
+    (game,) = data["planned_games"]
+    assert (game["location"], game["your_answer"], game["planned_by_you"]) == (
+        "Dana's place",
+        "going",
+        False,
+    )
+    assert [(c["what"], c["amount"], c["paid_by"], c["shared_by"]) for c in data["shared_costs"]] == [
+        ("Pizza", "60.00", "Zebedee", "everybody who played"),
+        ("Beer", "60.00", "Dana", ["Zebedee", "Dana"]),
+    ]
+    assert [(c["table"], c["text"]) for c in data["comments"]] == [("Thursday", "Boring!")]
+    assert [r["emoji"] for r in data["reactions"]] == ["🔥"]
+    assert [hand["game"] for hand in data["hands"]] == ["omaha"]
+
+
+def test_a_deleted_player_takes_answers_and_comments_along(client):
+    me, my_id = _signup(client, "Zebedee")
+    dana, dana_id = _signup(client, "Dana")
+    table = _table(client, dana)
+    _join(client, table, me)
+    night = _what_friends_do(client, table, me, my_id, dana, dana_id)
+    owed = client.get(f"/sessions/{night}/settlements", headers=dana).json()
+
+    assert _delete(client, me).status_code == 204
+    left = _database()
+    assert left["reactions"] == []
+    assert [str(answer.user_id) for answer in left["game_night_answers"]] == [dana_id]
+    assert [comment.text for comment in left["comments"]] == ["Not for me"]
+    # Who paid for the pizza still matters to Dana, who owes a part of it.
+    costs = client.get(f"/sessions/{night}/expenses", headers=dana).json()
+    assert {c["description"]: c["paid_by"]["display_name"] for c in costs} == {
+        "Pizza": "Deleted player",
+        "Beer": "Dana",
+        "Flowers": "Dana",
+    }
+    still = client.get(f"/sessions/{night}/settlements", headers=dana).json()
+    assert [p["amount"] for p in still] == [p["amount"] for p in owed]
+
+
+def test_no_table_about_people_is_forgotten():
+    """You added a table that refers to a user? Then it belongs in the export, and think
+    about what happens to it when that person leaves. The privacy page promises both."""
+    about_people = {
+        table.name
+        for table in Base.metadata.sorted_tables
+        if any(key.column.table.name == "users" for key in table.foreign_keys)
+    }
+    assert about_people == {
+        "buy_ins",
+        "comments",
+        "expenses",
+        "game_night_answers",
+        "game_nights",
+        "group_members",
+        "groups",
+        "hand_players",
+        "hands",
+        "personal_entries",
+        "reactions",
+        "session_players",
+        "sessions",
+        "settlements",
+    }

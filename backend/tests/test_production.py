@@ -57,6 +57,21 @@ def test_guessing_a_password_is_stopped(client, production, clock):
     assert _login(client, "idan@example.com", "password123").status_code == 200
 
 
+def test_guessing_the_password_to_delete_an_account_is_stopped(client, production, clock):
+    token = _signup(client, "idan@example.com").json()["access_token"]
+    me = {"Authorization": f"Bearer {token}"}
+
+    def delete(password):
+        return client.post("/me/deletion", json={"password": password}, headers=me).status_code
+
+    assert [delete("wrong") for _ in range(10)] == [403] * 10
+    assert delete("password123") == 429
+    # Neither place gives extra tries for the other.
+    assert _login(client, "idan@example.com", "password123").status_code == 429
+    clock["time"] += 15 * 60
+    assert delete("password123") == 204
+
+
 def test_mass_signups_are_stopped(client, production, clock):
     attacker = TestClient(app, client=("2a00:1450:4001::1", 50000))
     for i in range(29):

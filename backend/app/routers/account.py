@@ -9,6 +9,7 @@ from app.deps import get_current_user
 from app.models.user import User
 from app.schemas import AccountDeletion, AccountDeletionPreview, TableHandover
 from app.security import verify_password
+from app.services import limits
 from app.services.account_deletion import delete_account, handovers
 from app.services.account_export import export_account
 from app.services.storage import MediaStorage, get_media_storage
@@ -49,7 +50,10 @@ def delete_my_account(
     storage: MediaStorage = Depends(get_media_storage),
 ) -> None:
     """Delete your account. There is no way back, so it takes your password."""
+    # Guessing here and guessing at the login page count together.
+    limits.failed_logins.check(user.email)
     if not verify_password(body.password, user.password_hash):
+        limits.failed_logins.count(user.email)
         # Not a 401: the login itself is fine, and the app would sign you out.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="That isn't your password"
