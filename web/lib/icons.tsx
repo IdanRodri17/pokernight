@@ -9,6 +9,9 @@ const SHAPES = {
       <rect x="11" y="5" width="10" height="14" rx="2" transform="rotate(9 16 12)" />
     </>
   ),
+  percent: (
+    <path d="M18.5 5.5l-13 13M4 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0" />
+  ),
   you: <path d="M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4.5 20.5a7.5 7.5 0 0 1 15 0" />,
   back: <path d="M15 5l-7 7 7 7" />,
   next: <path d="M9 5l7 7-7 7" />,

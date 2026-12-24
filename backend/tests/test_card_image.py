@@ -104,6 +104,21 @@ def test_a_hand_with_missing_or_odd_pieces_still_has_a_picture(board, seats):
     assert _image(render_hand(board, seats, None, "USD", cloth=CLOTHS[1])).width == 1080
 
 
+@pytest.mark.parametrize("name", ["Idan", "דניאל", "A name that is far too long " * 3])
+def test_a_bad_beat_gets_a_line_that_fits(name):
+    def picture(beat):
+        seats = [Seat("Dana", ["QS", "QD"], True), Seat(name, ["AS", "AD"])]
+        return _image(render_hand(HAND["board"], seats, None, "ILS", cloth=CLOTHS[0], beat=beat))
+
+    plain, told = picture(None), picture((name, "was 95% to win on the turn"))
+    assert told.height > plain.height
+    # The cloth to the left and right of the line stays free.
+    line = (told.height - 3 * (20 + 32 + 2 * 16), told.height - 3 * (32 + 2 * 16))
+    for x in (0, told.width - 3 * 18):
+        strip = told.crop((x, line[0], x + 3 * 18, line[1]))
+        assert max(high for _, high in strip.getextrema()) < 200
+
+
 def test_a_hebrew_name_stays_in_front_of_the_english_words():
     def left_edge(text):
         picture = Picture(200, 40, CLOTHS[0])

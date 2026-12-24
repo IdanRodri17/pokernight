@@ -1,7 +1,20 @@
 """The showdown rules: hand categories, Omaha's two-card rule, ties, bad input."""
-import pytest
+import random
+from itertools import combinations
 
-from app.services.evaluator import HOLDEM, OMAHA, OMAHA5, OMAHA6, parse_card, showdown
+import pytest
+from phevaluator import evaluate_cards
+
+from app.services.evaluator import (
+    HOLDEM,
+    HOLE_CARDS,
+    OMAHA,
+    OMAHA5,
+    OMAHA6,
+    hand_rank,
+    parse_card,
+    showdown,
+)
 
 
 def cards(text):
@@ -74,6 +87,20 @@ def test_omaha_needs_two_cards_from_the_hand():
 def test_every_omaha_size_finds_the_best_two_cards(game, hero, villain):
     out = results([hero, villain], "QS JS 4S 9D 2D", game)
     assert out == [(True, "Flush"), (False, "Three of a Kind")]
+
+
+@pytest.mark.parametrize("game", [OMAHA, OMAHA5, OMAHA6])
+def test_omaha_shortcut_matches_trying_every_combination(game):
+    rng = random.Random(1)
+    for _ in range(150):
+        cards = rng.sample(range(52), HOLE_CARDS[game] + 5)
+        hole, board = cards[5:], cards[:5]
+        slow = min(
+            evaluate_cards(*two, *three)
+            for two in combinations(hole, 2)
+            for three in combinations(board, 3)
+        )
+        assert hand_rank(hole, board, game) == slow
 
 
 def test_ten_can_be_written_two_ways():

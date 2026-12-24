@@ -19,6 +19,7 @@ import { TAGS } from "@/lib/tags";
 import { useApiImage } from "@/lib/use-api-image";
 
 import { type Hand, useHand } from "./hand";
+import { StreetOdds } from "./street-odds";
 
 export function HandView({ handId }: { handId: string }) {
   const { hand, table, error, mutate } = useHand(handId);
@@ -106,6 +107,7 @@ export function HandView({ handId }: { handId: string }) {
             )}
           </section>
         )}
+        <StreetOdds players={hand.players} badBeat={hand.bad_beat} />
         <SharePicture handId={hand.id} />
         {hand.session_id && table && (
           <Link href={`/app/sessions/${hand.session_id}`} className={SECONDARY}>

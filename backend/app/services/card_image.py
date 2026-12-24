@@ -44,8 +44,10 @@ def render_hand(
     cloth: Cloth,
     looks: dict[uuid.UUID, ChipLook] | None = None,
     place: str | None = None,
+    beat: tuple[str, str] | None = None,
 ) -> bytes:
-    """`looks` are the colors of the people at this table, `place` is where it was played."""
+    """`looks` are the colors of the people at this table, `place` is where it was played,
+    and `beat` says who should have won, e.g. ("Idan", "was 95% to win on the turn")."""
     seats = sorted(seats, key=lambda seat: not seat.won)
     players = [_seat(seat, looks or {}) for seat in seats]
     parts = [
@@ -53,6 +55,7 @@ def render_hand(
         *players[:1],
         *_board(board, pot, currency),
         *players[1:],
+        *([_beat(*beat)] if beat else []),
         _signature(),
     ]
     height = MARGIN + sum(part + GAP for part, _ in parts)
@@ -138,6 +141,17 @@ def _board(cards: list[str], pot: int | None, currency: str) -> list[Part]:
         *([(card_height, draw_cards)] if cards else []),
         *([(30, draw_pot)] if pot is not None else []),
     ]
+
+
+def _beat(name: str, story: str) -> Part:
+    def draw(picture: Picture, y: float) -> None:
+        rest = picture.measure(f" {story}", 15)
+        room = INSIDE - rest  # a long name is cut, never the number
+        left = (WIDTH - min(picture.measure(name, 15, bold=True), room) - rest) / 2
+        left += picture.text(left, y + 15, name, 15, bold=True, max_width=room)
+        picture.text(left, y + 15, f" {story}", 15)
+
+    return 20, draw
 
 
 def _signature() -> Part:

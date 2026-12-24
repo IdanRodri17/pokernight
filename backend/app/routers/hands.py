@@ -39,6 +39,7 @@ from app.schemas import (
 )
 from app.services import card_image, detection, evaluator, feed, palette
 from app.services.storage import MediaStorage, get_media_storage
+from app.services.street_equity import bad_beat, street_equities
 
 router = APIRouter(tags=["hands"])
 
@@ -187,6 +188,7 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         photo_url=hand.photo_url,
         created_at=hand.created_at,
         players=[HandPlayerOut.model_validate(p) for p in players],
+        bad_beat=bad_beat(players),
     )
 
 
@@ -228,6 +230,7 @@ def create_hand(
     )
     db.add(hand)
     db.flush()
+    equities = street_equities(body.board, [p.hole_cards for p in body.players])
     for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
@@ -238,6 +241,7 @@ def create_hand(
                 won=p.won,
                 hand_description=p.hand_description,
                 position=i,
+                equity_by_street=equities[i],
             )
         )
     winner = next((p for p in body.players if p.won), None)
@@ -375,6 +379,7 @@ def create_personal_hand(
     )
     db.add(hand)
     db.flush()
+    equities = street_equities(body.board, [p.hole_cards for p in body.players])
     for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
@@ -385,6 +390,7 @@ def create_personal_hand(
                 won=p.won,
                 hand_description=p.hand_description,
                 position=i,
+                equity_by_street=equities[i],
             )
         )
     db.commit()
@@ -457,6 +463,7 @@ def update_hand(
 
     db.execute(delete(HandPlayer).where(HandPlayer.hand_id == hand.id))
     db.flush()
+    equities = street_equities(body.board, [p.hole_cards for p in body.players])
     for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
@@ -467,6 +474,7 @@ def update_hand(
                 won=p.won,
                 hand_description=p.hand_description,
                 position=i,
+                equity_by_street=equities[i],
             )
         )
 
@@ -501,6 +509,7 @@ def hand_card_image(
             select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.position)
         ).all()
         table = db.get(Group, hand.group_id) if hand.group_id else None
+        beat = bad_beat(players)
         png = card_image.render_hand(
             hand.board,
             [
@@ -513,6 +522,7 @@ def hand_card_image(
             cloth=palette.cloth_for(table.id if table else "personal"),
             looks=palette.chip_looks(_who_sits_there(db, table.id)) if table else {},
             place=table.name if table else hand.location,
+            beat=(players[beat.seat].name, str(beat)) if beat else None,
         )
         storage.save(key, png, "image/png")
     return Response(content=png, media_type="image/png")

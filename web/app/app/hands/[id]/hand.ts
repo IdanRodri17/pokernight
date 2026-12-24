@@ -1,10 +1,13 @@
-import type { HandDraft } from "@/lib/hand-form";
+import type { HandDraft, HandPlayer } from "@/lib/hand-form";
 import { useApi } from "@/lib/use-api";
 
 import type { Group } from "../../groups/[id]/group";
+import type { BadBeat, StreetEquity } from "./street-odds";
 
 export type Hand = HandDraft & {
   id: string;
+  players: (HandPlayer & { equity_by_street: StreetEquity | null })[];
+  bad_beat: BadBeat | null; // a loser who was far ahead earlier in the hand
   group_id: string | null; // null for a hand of my own
   session_id: string | null;
   currency: string;

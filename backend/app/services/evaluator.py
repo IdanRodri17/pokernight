@@ -17,6 +17,14 @@ OMAHA6 = "omaha6"
 HOLE_CARDS = {HOLDEM: 2, OMAHA: 4, OMAHA5: 5, OMAHA6: 6}
 GAME_BY_HOLE_CARDS = {count: game for game, count in HOLE_CARDS.items()}
 
+# phevaluator reads Omaha hands four cards at a time. These groups hold every pair
+# of a longer hand at least once, so nothing is missed and little is read twice.
+_FOURS = {
+    4: ((0, 1, 2, 3),),
+    5: ((0, 1, 2, 3), (0, 1, 2, 4), (0, 1, 3, 4)),
+    6: ((0, 1, 2, 3), (0, 1, 4, 5), (2, 3, 4, 5)),
+}
+
 _RANKS = "23456789TJQKA"
 _SUITS = "CDHS"
 
@@ -77,7 +85,10 @@ def hand_rank(hole: Sequence[int], board: Sequence[int], game: str) -> int:
     if game == HOLDEM:
         return evaluate_cards(*hole, *board)
     if len(board) == 5:
-        return min(evaluate_omaha_cards(*board, *four) for four in combinations(hole, 4))
+        return min(
+            evaluate_omaha_cards(*board, hole[a], hole[b], hole[c], hole[d])
+            for a, b, c, d in _FOURS[len(hole)]
+        )
     return min(
         evaluate_cards(*two, *three)
         for two in combinations(hole, 2)

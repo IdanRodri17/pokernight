@@ -1,5 +1,6 @@
 import { Chip, EmptySeat } from "@/lib/chip";
 import { Icon } from "@/lib/icons";
+import { percent } from "@/lib/odds";
 import { CHIPS } from "@/lib/palette";
 
 /** Five of these fill the width of the board. */
@@ -61,6 +62,8 @@ export function HandSeat({
   name,
   made,
   won,
+  chance,
+  stale = false,
   onName,
   children,
 }: {
@@ -68,6 +71,9 @@ export function HandSeat({
   name: string;
   made?: string | null; // e.g. "Two Pair"
   won: boolean;
+  /** From 0 to 1, while cards are still to come; null when it isn't known. */
+  chance?: number | null;
+  stale?: boolean; // the chance belongs to the cards from before
   /** Lets people say who this is. */
   onName?: () => void;
   children: React.ReactNode; // their cards
@@ -106,6 +112,39 @@ export function HandSeat({
         <div className="flex min-w-40 flex-1 items-center gap-3">{who}</div>
       )}
       <div className="flex min-w-0 gap-1.5 *:min-w-0 *:shrink">{children}</div>
+      {chance !== undefined && <ChanceBar name={name} chance={chance} stale={stale} />}
+    </div>
+  );
+}
+
+/** On a line of its own, so everybody's bars start and end at the same place. */
+function ChanceBar({
+  name,
+  chance,
+  stale,
+}: {
+  name: string;
+  chance: number | null;
+  stale: boolean;
+}) {
+  const share = (chance ?? 0) * 100;
+  return (
+    <div
+      role="meter"
+      aria-label={`${name}'s chance to win`}
+      aria-valuenow={Math.round(share)}
+      aria-valuetext={chance === null ? "Not known yet" : percent(chance)}
+      className={`flex w-full items-center gap-3 transition-opacity ${stale ? "opacity-50" : ""}`}
+    >
+      <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/30">
+        <span
+          className="block h-full rounded-full bg-current transition-[width] duration-300"
+          style={{ width: `${share}%` }}
+        />
+      </span>
+      <span className="min-w-13 text-right text-[22px] leading-none font-bold tabular-nums">
+        {chance === null ? "–" : percent(chance)}
+      </span>
     </div>
   );
 }
