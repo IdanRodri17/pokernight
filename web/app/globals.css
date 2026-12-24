@@ -50,7 +50,7 @@
     text-align: left;
   }
 
-  input:is([type="date"], [type="time"]) {
+  input:is([type="date"], [type="time"], [type="datetime-local"]) {
     position: relative;
   }
 

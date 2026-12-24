@@ -31,6 +31,9 @@ const SHAPES = {
   ),
   pencil: <path d="M15 5l4 4L8 20H4v-4L15 5zM12.5 7.5l4 4" />,
   trash: <path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13" />,
+  calendar: (
+    <path d="M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5zM4 10.5h16M8.5 3v4.5M15.5 3v4.5" />
+  ),
   download: <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />,
   share: <path d="M12 15V3.5M8 7l4-3.5L16 7M7.5 11H5.5v9.5h13V11h-2" />,
   flame: (
