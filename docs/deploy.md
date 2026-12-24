@@ -7,7 +7,7 @@ Three supported paths:
 - **Option B — Your own VPS** (cheapest, full control): the
   `docker-compose.prod.yml` + Caddy stack on a single box, one domain, no CORS.
 - **Option C — Kubernetes**: the images from GitHub, in your own cluster. What the app
-  needs and a step-by-step practice plan are in [docs/kubernetes.md](docs/kubernetes.md).
+  needs and a step-by-step practice plan are in [kubernetes.md](kubernetes.md).
 
 The card detector (PokerVision) is a separate hosted service called over HTTPS —
 nothing to deploy for it either way.

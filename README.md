@@ -54,8 +54,9 @@ flowchart TB
 |---|---|
 | `backend/` | The API. The rules of the game (settling up, odds, streaks, bankroll) are in `app/services`, away from the web and mostly from the database, so they are easy to test. |
 | `web/` | The app. Screens are in `app`, what they share is in `lib`, browser tests are in `e2e`. |
-| `docs/` | How to run it on Kubernetes, and the pictures above. |
+| `docs/` | How to deploy it, the Kubernetes plan and the pictures above. Old plans are in `docs/archive`. |
 | `video/` | The promo video, made with Remotion. |
+| `store-assets/` | Texts and pictures for Google Play and the App Store. |
 
 ## Decisions
 
@@ -161,10 +162,8 @@ the log.
 
 ## More
 
-- [`DEPLOY.md`](./DEPLOY.md): how to run it on Render or on your own server
+- [`docs/deploy.md`](./docs/deploy.md): how to run it on Render or on your own server
 - [`docs/kubernetes.md`](./docs/kubernetes.md): what it needs from a Kubernetes cluster,
   as a practice plan for the CKA exam
 - [`SKILL.md`](./.claude/skills/pokernight-design/SKILL.md): the rules behind the design
-- [`PokerNight_build_spec.md`](./PokerNight_build_spec.md): the plan the app is built from
-- [`PokerNight_claude_code_prompts.md`](./PokerNight_claude_code_prompts.md): the steps it
-  was built in
+- [`docs/archive/`](./docs/archive): the plan the app was built from, kept for reference
