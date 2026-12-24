@@ -1,5 +1,5 @@
 # Render Blueprint — deploys PokerNight as two Docker web services + managed
-# Postgres. See DEPLOY.md ("Deploy on Render") for the one-time URL wiring.
+# Postgres. See docs/deploy.md ("Deploy on Render") for the one-time URL wiring.
 #
 # Free tier notes: services sleep after ~15 min idle (cold starts), and the free
 # Postgres is deleted after 90 days. Hand-card images are derived from the DB, so

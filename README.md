@@ -179,10 +179,9 @@ the log.
 
 ## More
 
-- [`DEPLOY.md`](./DEPLOY.md): how to run it on Render or on your own server
+- [`docs/deploy.md`](./docs/deploy.md): how to run it on Render or on your own server
 - [`docs/kubernetes.md`](./docs/kubernetes.md): what it needs from a Kubernetes cluster,
   as a practice plan for the CKA exam
 - [`SKILL.md`](./.claude/skills/pokernight-design/SKILL.md): the rules behind the design
-- [`PokerNight_build_spec.md`](./PokerNight_build_spec.md): the plan the app is built from
-- [`PokerNight_claude_code_prompts.md`](./PokerNight_claude_code_prompts.md): the steps it
-  was built in
+- [`store-assets/`](./store-assets): texts and pictures for Google Play and the App Store
+- [`docs/archive/`](./docs/archive): the plan the app was built from, kept for reference

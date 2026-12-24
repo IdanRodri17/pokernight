@@ -1,9 +1,9 @@
 # PokerNight — Claude Code Prompt Playbook
 
-Paste-ready prompts for every step in `PokerNight_build_spec.md`. Work top to bottom.
+Paste-ready prompts for every step in `build-spec.md`. Work top to bottom.
 
 ## How to use
-- **One prompt per Claude Code session**, in order. Each assumes `PokerNight_build_spec.md` is in the repo root.
+- **One prompt per Claude Code session**, in order. Each assumes `build-spec.md` is in the same folder.
 - Every prompt tells CC to **plan before coding** and to **smoke-test + commit** at the end — keep holding it to that.
 - If a prompt clearly spans more than one–two files (e.g. backend models *and* a screen), let CC do it as **two commits / two sessions** (backend first, then frontend) per the repo convention.
 - Review the diff before each commit.
@@ -17,7 +17,7 @@ Two prompts below (**Auth** and **Guest Winner Identifier**) add a *no-signup* p
 
 ### P0 — Scaffold
 ```
-Read PokerNight_build_spec.md (§3, §4, §13 step 1). Set up the project skeleton — no features yet, just a clean running shell. Plan the steps first.
+Read build-spec.md (§3, §4, §13 step 1). Set up the project skeleton — no features yet, just a clean running shell. Plan the steps first.
 
 Create a monorepo:
 - /backend — FastAPI (Python 3.11), SQLAlchemy 2.0, Pydantic v2, Alembic initialized, a /health endpoint, config via Pydantic Settings (env: DATABASE_URL, API_JWT_SECRET, CORS_ORIGINS — strict CORS, never "*").
@@ -30,7 +30,7 @@ Mirror the structure and conventions of my PortfolioPilot repo. Goal: `docker co
 
 ### P1 — Auth (with the guest-mode link)
 ```
-Read PokerNight_build_spec.md (§3 Auth, §11). Build auth end-to-end, porting the exact mechanism from PortfolioPilot V8/V9a. Plan first.
+Read build-spec.md (§3 Auth, §11). Build auth end-to-end, porting the exact mechanism from PortfolioPilot V8/V9a. Plan first.
 
 Backend:
 - users table (model + Alembic migration) per §5.
@@ -47,7 +47,7 @@ A logged-in user reaches a protected /app page; a logged-out user is redirected 
 
 ### P-Guest — Guest Winner Identifier (public, the conversion hook)
 ```
-Read PokerNight_build_spec.md (§3 Card detection, §8). Build the GUEST winner identifier — a public, no-auth feature that is the conversion hook from the sign-up page. REUSE the existing PokerVision pipeline; do NOT rebuild detection, grouping, or winner logic. Plan first.
+Read build-spec.md (§3 Card detection, §8). Build the GUEST winner identifier — a public, no-auth feature that is the conversion hook from the sign-up page. REUSE the existing PokerVision pipeline; do NOT rebuild detection, grouping, or winner logic. Plan first.
 
 Bring the PokerVision detection + card-grouping + hand-evaluator code into this project — either as a module in /backend or as a sibling service the api calls (choose based on keeping the main api image reasonable, since it pulls torch/ultralytics). Apply the validated settings: conf=0.35, agnostic_nms=True, imgsz=1280.
 
@@ -67,7 +67,7 @@ Flow works end to end: landing -> /winner -> upload -> winner -> sign-up prompt.
 
 ### Step 3 — Groups & membership
 ```
-Read PokerNight_build_spec.md (§5, §6 step 3). Build groups + membership. Plan first.
+Read build-spec.md (§5, §6 step 3). Build groups + membership. Plan first.
 
 Backend (models + migration): groups, group_members per §5 (roles host/member, status active/removed, invite_code short+unique).
 Endpoints (auth'd, caller from JWT):
@@ -83,7 +83,7 @@ Enforce membership on reads and host-only on host actions. Tests for join-by-cod
 
 ### Step 4 — Cash sessions (self-reported)
 ```
-Read PokerNight_build_spec.md (§5, §6 step 4 + Session lifecycle/Screens/Permissions). Build cash sessions with self-reported buy-ins/cash-outs. Plan first.
+Read build-spec.md (§5, §6 step 4 + Session lifecycle/Screens/Permissions). Build cash sessions with self-reported buy-ins/cash-outs. Plan first.
 
 Backend (models + migration): sessions, session_players, buy_ins per §5. Money as BIGINT minor units.
 Endpoints (auth'd):
@@ -98,7 +98,7 @@ Frontend: the live session screen — per-player rows with running buy-in total 
 
 ### Step 5 — Session lifecycle + balance check
 ```
-Read PokerNight_build_spec.md (§6 Session lifecycle, §10). Add the close flow. Plan first.
+Read build-spec.md (§6 Session lifecycle, §10). Add the close flow. Plan first.
 
 - POST /sessions/{id}/confirm — mark my numbers confirmed (self).
 - POST /sessions/{id}/close — host only. Run the BALANCE CHECK: Σ cash_outs must equal Σ buy_ins (integer minor units). If off, return the per-player breakdown + over/short amount and DO NOT close. Allow an explicit host-override flag that records who overrode. On a balanced/overridden close: status=closed, set closed_at (settlements come next step).
@@ -108,7 +108,7 @@ Tests: balanced close succeeds; a deliberate imbalance is blocked with the right
 
 ### Step 6 — Settlement
 ```
-Read PokerNight_build_spec.md (§6 Settlement screen, §10 Settlement minimization). Plan first.
+Read build-spec.md (§6 Settlement screen, §10 Settlement minimization). Plan first.
 
 Backend: settlements table (migration). On session close, compute the minimal transfer set with the greedy debt-simplification algorithm in §10 (integer minor units; sort debtors/creditors desc, match largest-with-largest, repeat). Persist them.
 - GET /sessions/{id}/settlements
@@ -119,7 +119,7 @@ Tests: a 6-player net set collapses to a minimal set and every balance nets to z
 
 ### Step 7 — Leaderboard + head-to-head
 ```
-Read PokerNight_build_spec.md (§6 Stats, §10 Streak). Plan first.
+Read build-spec.md (§6 Stats, §10 Streak). Plan first.
 
 Backend (aggregation over session_players + buy_ins + settlements, group-scoped, range=all|year|month):
 - GET /groups/{id}/leaderboard -> per member: net profit, biggest single night, win rate, sessions played, total buy-in volume, most rebuys, current streak (consecutive same-sign nets from the latest by played_on).
@@ -135,7 +135,7 @@ Frontend: leaderboard screen (sortable by net), a member-detail stats view, and 
 
 ### 1B.1 backend — entries model + CRUD
 ```
-Read PokerNight_build_spec.md. You're building Phase 1B, step 1B.1 — backend only this session. Plan first.
+Read build-spec.md. You're building Phase 1B, step 1B.1 — backend only this session. Plan first.
 
 Add the personal_entries table exactly per §5 (user_id, played_on, location, game_type, stakes, buy_in, cash_out, net, duration_min, notes; money as BIGINT minor units). SQLAlchemy 2.0 model + Alembic migration.
 CRUD endpoints, all scoped to the authenticated user (user_id from the API JWT), per §6B:
@@ -148,7 +148,7 @@ Pydantic v2 schemas. A user can never see/touch another user's entries. Tests: n
 
 ### 1B.1 frontend — add-entry form
 ```
-Read PokerNight_build_spec.md (§6B Manual entry). Build the "Add entry" form (1B.1 frontend). Plan first.
+Read build-spec.md (§6B Manual entry). Build the "Add entry" form (1B.1 frontend). Plan first.
 
 A mobile-first form hitting /me/entries with two paths:
 - Quick: date + location + net (single +/- amount).
@@ -158,7 +158,7 @@ Client-side validate that quick-net OR both buy-in+cash-out is provided. After s
 
 ### 1B.2 — bankroll aggregation (test this one carefully)
 ```
-Read PokerNight_build_spec.md (§6B Two data sources + Endpoints). Build GET /me/bankroll. Plan first.
+Read build-spec.md (§6B Two data sources + Endpoints). Build GET /me/bankroll. Plan first.
 
 For the authenticated user, return ONE aggregated payload combining two DISJOINT sources:
 1. Manual: their personal_entries.
@@ -170,14 +170,14 @@ Seed test data (manual entries + a couple of closed sessions with this user) and
 
 ### 1B.3 — My Bankroll dashboard
 ```
-Read PokerNight_build_spec.md (§6B mini-dashboard). Build the "My Bankroll" screen (top-level, not group-scoped) from /me/bankroll. Plan first.
+Read build-spec.md (§6B mini-dashboard). Build the "My Bankroll" screen (top-level, not group-scoped) from /me/bankroll. Plan first.
 
 Mobile-first: a big lifetime-net number, a range toggle (all/year/month), stat tiles (sessions, win rate, avg session, biggest win, biggest loss, hours + hourly rate when present), a by-location breakdown, and a results timeline where each row is tagged by source (group vs manual) — manual rows open the edit form, group rows link to the session. Include the note: "Your group games are counted automatically; add entries here only for games played elsewhere." (Graph comes next.) Smoke test, commit (feat: bankroll dashboard).
 ```
 
 ### 1B.4 — cumulative graph
 ```
-Read PokerNight_build_spec.md (§6B). Add the cumulative profit graph to My Bankroll. Plan first.
+Read build-spec.md (§6B). Add the cumulative profit graph to My Bankroll. Plan first.
 
 Render series[] from /me/bankroll as a cumulative profit-over-time line (the classic bankroll curve) — responsive, mobile-first, up/down coloring, tooltip on points, reflecting the active range toggle. Use a lightweight chart lib. Smoke test, commit (feat: bankroll graph).
 ```
@@ -188,7 +188,7 @@ Render series[] from /me/bankroll as a cumulative profit-over-time line (the cla
 
 ### Step 8 — Feed
 ```
-Read PokerNight_build_spec.md (§5 feed_events, §7). Plan first.
+Read build-spec.md (§5 feed_events, §7). Plan first.
 
 Backend: feed_events table (migration). Emit a session_result event on session close (winner + amounts).
 - GET /groups/{id}/feed?cursor= (paginated, newest first).
@@ -197,7 +197,7 @@ Frontend: a Feed tab on the group dashboard rendering event cards (start with se
 
 ### Step 9 — Reactions & comments
 ```
-Read PokerNight_build_spec.md (§5 reactions/comments, §7). Plan first.
+Read build-spec.md (§5 reactions/comments, §7). Plan first.
 
 Backend: reactions, comments tables (migration) + endpoints POST/DELETE /feed/{id}/reactions and POST/GET /feed/{id}/comments (auth'd, members only; one reaction per emoji per user).
 Frontend: emoji reactions + a comment thread on each feed card, updating optimistically. Tests for the membership guard and the unique-reaction constraint. Smoke test, commit (feat: feed reactions + comments).
@@ -205,7 +205,7 @@ Frontend: emoji reactions + a comment thread on each feed card, updating optimis
 
 ### Step 10 — Streaks, milestones, badges
 ```
-Read PokerNight_build_spec.md (§7, §10 Streak). Plan first.
+Read build-spec.md (§7, §10 Streak). Plan first.
 
 Add a streaks/milestones/badges module that runs at session close and emits feed_events: streak (≥3 same-sign sessions → heater/cooler), milestone (currency thresholds, Nth session), badge (biggest comeback, most donated this month). Keep ALL rules in this one module so they're tunable. A nightly job (or a manual endpoint for now) can backfill streaks. Test: a 3-session winning run emits a heater. Smoke test, commit (feat: streaks + badges).
 ```
@@ -216,14 +216,14 @@ Add a streaks/milestones/badges module that runs at session close and emits feed
 
 ### Step 11 — Shared detection + /hands/detect
 ```
-Read PokerNight_build_spec.md (§3 Card detection, §8). The detection endpoint already exists from the guest winner identifier — REUSE it, don't rebuild. This step wires detection for the authed hand-logger. Plan first.
+Read build-spec.md (§3 Card detection, §8). The detection endpoint already exists from the guest winner identifier — REUSE it, don't rebuild. This step wires detection for the authed hand-logger. Plan first.
 
 Add POST /hands/detect (auth'd): multipart photo -> { board, players[], quality } using the same PokerVision pipeline (conf=0.35, agnostic_nms=True, imgsz=1280) as /public/winner. Include a quality signal (cards detected, median box size) so the UI can prompt a retake. Refactor so the guest and authed routes share ONE detection module. Smoke test, commit (refactor/feat: shared detection + /hands/detect).
 ```
 
 ### Step 12 — Hand logger (models + capture/confirm UI)
 ```
-Read PokerNight_build_spec.md (§5 hands/hand_players, §8 Hand logger). Plan first.
+Read build-spec.md (§5 hands/hand_players, §8 Hand logger). Plan first.
 
 Backend: hands, hand_players tables (migration). POST /groups/{id}/hands (save a confirmed hand: board, players, tags, optional pot/notes), GET /groups/{id}/hands (history), GET /hands/{id}.
 Frontend: from a session, a "Log the hand" camera flow -> /hands/detect -> a confirmation screen showing detected cards over the photo with the card-correction UX + a photo-quality gate (prompt a retake if too few/too-small cards) -> save with tags (bad_beat / hero_call / bluff). A hand-history list. Smoke test, commit (feat: hand logger).
@@ -231,21 +231,21 @@ Frontend: from a session, a "Log the hand" camera flow -> /hands/detect -> a con
 
 ### Step 13 — Shareable hand card + feed event
 ```
-Read PokerNight_build_spec.md (§8 Replay & share, §7). Plan first.
+Read build-spec.md (§8 Replay & share, §7). Plan first.
 
 Add GET /hands/{id}/card-image -> a clean shareable PNG (board + hands + result + pot). Emit a hand_logged feed event when a hand is saved, rendering it in the feed with the image. Add a hand-replay view (board + hands + result). Smoke test, commit (feat: shareable hand + feed).
 ```
 
 ### Step 14 — Equity calculator
 ```
-Read PokerNight_build_spec.md (§3 Equity, §8 calculator, §10). Plan first.
+Read build-spec.md (§3 Equity, §8 calculator, §10). Plan first.
 
 Integrate an equity library (evaluate eval7 / treys / pokerkit — do NOT build a hand evaluator). POST /equity { hole, board, opponents? } -> { win, tie, outs, pot_odds }. Frontend: a calculator screen with manual input AND camera-fill (reuse /hands/detect), showing win/tie %, outs, pot odds, and a teaching line ("9 outs, flush draw — you need 4:1"). Tests for a couple of known equities. Smoke test, commit (feat: equity calculator).
 ```
 
 ### Step 15 — Bad-beat meter
 ```
-Read PokerNight_build_spec.md (§8 bad-beat meter, §5 hand_players.equity_by_street). Plan first.
+Read build-spec.md (§8 bad-beat meter, §5 hand_players.equity_by_street). Plan first.
 
 When a hand is saved with known hole cards, compute each player's equity at flop and turn via the equity library and store in hand_players.equity_by_street. Display a "bad-beat meter" on the hand view ("you were 91% on the turn and lost"), made to look shareable. Smoke test, commit (feat: bad-beat meter).
 ```
@@ -256,14 +256,14 @@ When a hand is saved with known hole cards, compute each player's equity at flop
 
 ### Step 16 — Blind structures + clock
 ```
-Read PokerNight_build_spec.md (§5 blind_structures, §9). This phase can be built anytime. Plan first.
+Read build-spec.md (§5 blind_structures, §9). This phase can be built anytime. Plan first.
 
 Backend: blind_structures table (migration) + CRUD (auth'd, group-scoped). Frontend: a blind-structure editor (levels: small/big blind, ante, duration, break rows) and a full-screen tournament clock the host props against the chips — current level + blinds, time remaining, next-level preview, audible + break alerts, pause/resume/skip. The clock runs entirely on-device. Smoke test, commit (feat: tournament clock).
 ```
 
 ### Step 17 — Payout calculator
 ```
-Read PokerNight_build_spec.md (§9, §10 Payouts). Plan first.
+Read build-spec.md (§9, §10 Payouts). Plan first.
 
 A payout calculator: inputs prize pool + number of paid places -> splits, with editable defaults (1:100; 2:65/35; 3:50/30/20; 4:40/30/20/10), enforcing sum=100% and exact rounding (remainder to first place). Pure client-side is fine. Smoke test, commit (feat: payout calculator).
 ```
