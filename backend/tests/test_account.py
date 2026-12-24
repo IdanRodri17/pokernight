@@ -130,6 +130,7 @@ def test_nothing_in_the_database_remembers_the_name(client, media):
     everything = repr(_database()).lower()
     assert "zebedee" not in everything
     assert "dana" in everything
+    assert _database()["personal_entries"] == []
     # My own hand is gone with its picture; the shared one gets a new picture.
     assert not list(media.rglob(f"{mine}*"))
     assert client.get(f"/hands/{hand}/card-image", headers=dana).content != picture
