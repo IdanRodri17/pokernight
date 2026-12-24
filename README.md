@@ -106,8 +106,17 @@ cd backend && ruff check . && pytest -n auto
 cd web && npm run typecheck && npm run lint && npm test
 ```
 
-The browser tests play against an app that is already running, such as the one from
-`docker compose up`:
+The browser tests play against an app that is already running. `next dev` is too slow for
+them, because it builds every page on its first visit. So start the API as above, and the
+web app like this:
+
+```bash
+cd web
+npm run build
+npm start
+```
+
+Then, in another terminal:
 
 ```bash
 cd web
