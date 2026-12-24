@@ -20,6 +20,19 @@ test("log a hand by tapping the cards, and the app says who won", async ({ page 
   await page.getByLabel(/Their name|Somebody else/).fill("Moshe");
   await page.getByRole("button", { name: "OK" }).click();
 
+  // Two more showed. Taking one out moves the other up.
+  await page.getByRole("button", { name: "Add a player" }).click();
+  await deal(page, "9S 9C");
+  await page.getByRole("button", { name: "Add a player" }).click();
+  await deal(page, "QS QC");
+  const third = page.getByRole("button", { name: /^Player 3\s*Two Pair/ });
+  await third.click();
+  await page.getByRole("button", { name: "Take them out of this hand" }).click();
+  await expect(page.getByRole("button", { name: "Player 3, card 1: Q of spades" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Player 4/ })).toBeHidden();
+  await third.click();
+  await page.getByRole("button", { name: "Take them out of this hand" }).click();
+
   // I had misread one of his aces.
   await page.getByRole("button", { name: "Moshe, card 1: A of hearts" }).click();
   await deal(page, "4H");

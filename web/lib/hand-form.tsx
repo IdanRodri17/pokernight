@@ -8,7 +8,7 @@ import { ON_CLOTH, PRIMARY, SMALL } from "@/lib/button";
 import type { Slot } from "@/lib/card-slots";
 import { DealPicker, DealTable } from "@/lib/deal-table";
 import { Field, INPUT } from "@/lib/field";
-import { SeatChip, seatName } from "@/lib/hand-table";
+import { renumber, SeatChip, seatName } from "@/lib/hand-table";
 import { Icon } from "@/lib/icons";
 import { toInput, toMinor } from "@/lib/money";
 import { MoneyInput } from "@/lib/money-input";
@@ -145,7 +145,7 @@ export function HandForm({
 
   function takeOut(seat: number) {
     deal.removeHand(seat);
-    setSeats(seats.filter((_, i) => i !== seat));
+    setSeats(renumber(seats.filter((_, i) => i !== seat)));
     setBefore(undefined);
     setNaming(null);
   }
