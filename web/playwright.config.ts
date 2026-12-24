@@ -14,6 +14,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
     channel: process.env.E2E_CHANNEL,
+    ignoreHTTPSErrors: true, // a local gateway signs its own certificate
     actionTimeout: 10_000, // a missing button should fail quickly, not after a minute
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

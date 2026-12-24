@@ -3,10 +3,10 @@
 This is the conversion hook: a visitor can read a table and see the winner with
 no account, then is nudged to sign up.
 """
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
 
 from app.schemas import GuestEvaluateRequest, GuestPlayer, GuestWinnerResult
-from app.services import detection, pokervision
+from app.services import detection, limits, pokervision
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -35,7 +35,10 @@ def _to_result(data: dict) -> GuestWinnerResult:
 
 
 @router.post("/winner", response_model=GuestWinnerResult)
-def guest_winner(file: UploadFile = File(...)) -> GuestWinnerResult:
+def guest_winner(request: Request, file: UploadFile = File(...)) -> GuestWinnerResult:
+    address = limits.visitor(request)
+    limits.photos.check(address)
+    limits.photos.count(address)
     return _to_result(detection.detect_upload(file))
 
 

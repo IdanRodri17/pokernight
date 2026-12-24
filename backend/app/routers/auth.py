@@ -1,5 +1,5 @@
 """Auth endpoints: signup, login, and the authenticated /auth/me probe."""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,12 +8,17 @@ from app.deps import get_current_user
 from app.models.user import User
 from app.schemas import LoginRequest, SignupRequest, TokenResponse, UserOut
 from app.security import create_access_token, hash_password, verify_password
+from app.services import limits
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def signup(body: SignupRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def signup(
+    body: SignupRequest, request: Request, db: Session = Depends(get_db)
+) -> TokenResponse:
+    address = limits.visitor(request)
+    limits.signups.check(address)
     email = body.email.lower()
     if db.scalar(select(User).where(User.email == email)) is not None:
         raise HTTPException(
@@ -26,6 +31,7 @@ def signup(body: SignupRequest, db: Session = Depends(get_db)) -> TokenResponse:
     )
     db.add(user)
     db.commit()
+    limits.signups.count(address)
     db.refresh(user)
     return TokenResponse(
         access_token=create_access_token(user.id), user=UserOut.model_validate(user)
@@ -34,8 +40,11 @@ def signup(body: SignupRequest, db: Session = Depends(get_db)) -> TokenResponse:
 
 @router.post("/login", response_model=TokenResponse)
 def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    email = body.email.lower()
+    limits.failed_logins.check(email)
+    user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(body.password, user.password_hash):
+        limits.failed_logins.count(email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"
         )

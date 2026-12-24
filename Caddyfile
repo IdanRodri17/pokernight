@@ -1,7 +1,7 @@
 # Caddy reverse proxy — terminates HTTPS (auto Let's Encrypt) and routes one
 # domain to both services, so the browser uses a single origin (no CORS):
-#   https://DOMAIN/api/*  -> api:8000   (the /api prefix is stripped)
-#   https://DOMAIN/*      -> web:3000
+#   https://DOMAIN/backend/*  -> api:8000   (ROOT_PATH tells the API about the prefix)
+#   https://DOMAIN/*          -> web:3000   (it has its own /api, used for logging in)
 {
 	email {$ACME_EMAIL}
 }
@@ -9,7 +9,10 @@
 {$DOMAIN} {
 	encode zstd gzip
 
-	handle_path /api/* {
+	handle /backend/* {
+		request_body {
+			max_size 11MB # photos are at most 10 MB
+		}
 		reverse_proxy api:8000
 	}
 

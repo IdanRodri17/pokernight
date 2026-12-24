@@ -1,4 +1,9 @@
-"""Liveness/readiness endpoint: confirms the API is up and can reach Postgres."""
+"""Health checks.
+
+/livez answers "is this process alive?" and never touches the database: restarting
+the API can't fix a database that is down. /readyz answers "can it serve requests?"
+and does. /health is the older name of /readyz.
+"""
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -9,8 +14,14 @@ from app.database import get_db
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health")
-def health(db: Session = Depends(get_db)) -> JSONResponse:
+@router.get("/livez")
+def live() -> dict:
+    return {"status": "ok"}
+
+
+@router.get("/readyz")
+@router.get("/health", include_in_schema=False)
+def ready(db: Session = Depends(get_db)) -> JSONResponse:
     try:
         db.execute(text("SELECT 1"))
         db_ok = True

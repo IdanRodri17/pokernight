@@ -1,6 +1,6 @@
 // PokerNight service worker — offline app shell.
-// Data lives on a separate API origin we deliberately never cache. We also never
-// cache navigations (the authed HTML/RSC), so one user's page can't be served to
+// We deliberately never cache data from the API, or anything about logging in. We also
+// never cache navigations (the authed HTML/RSC), so one user's page can't be served to
 // another on a shared browser — offline just shows the /offline page. Only
 // content-hashed static assets are cached, for fast loads and an offline shell.
 const CACHE = "pokernight-shell-v2";
@@ -28,7 +28,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // never touch the API / cross-origin
+  if (url.origin !== self.location.origin) return; // the API on its own domain
+  if (/^\/(backend|api)\//.test(url.pathname)) return; // the API on ours, and logging in
 
   // Navigations: network-first, fall back to the offline page. Never cached.
   if (req.mode === "navigate") {

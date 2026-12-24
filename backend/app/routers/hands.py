@@ -11,7 +11,9 @@ Step 12: persist a confirmed hand and read it back —
 All reads/writes require group membership (404, never 403, for non-members).
 POST /hands/evaluate only compares cards, so it is open to everybody.
 """
+import logging
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import delete, func, or_, select
@@ -40,6 +42,8 @@ from app.schemas import (
 from app.services import card_image, detection, evaluator, feed, palette
 from app.services.storage import MediaStorage, get_media_storage
 from app.services.street_equity import bad_beat, street_equities
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["hands"])
 
@@ -477,6 +481,8 @@ def update_hand(
             )
         )
 
+    # Its picture is kept under this time, so every replica draws a new one.
+    hand.updated_at = datetime.now(UTC)
     _invalidate_card_image(storage, hand_id)
     db.commit()
     db.refresh(hand)
@@ -493,15 +499,15 @@ def hand_card_image(
     """A shareable PNG of the hand (board + players + winner + pot).
 
     Rendered once and cached in MediaStorage; subsequent requests serve the blob.
-    Editing a hand invalidates the cache (see update_hand), and the cache key
-    includes the group currency, so a currency change renders a fresh image.
+    The cache key has the time of the last edit and the group's currency, so changing
+    either renders a fresh image.
     """
     hand = db.get(Hand, hand_id)
     if hand is None or not _can_view_hand(db, hand, user.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
 
     currency = _currency_for(db, hand)
-    key = f"hands/{hand_id}-{currency}.png"
+    key = f"hands/{hand_id}-{hand.updated_at.timestamp()}-{currency}.png"
     png = storage.load(key)
     if png is None:
         players = db.scalars(
@@ -523,5 +529,8 @@ def hand_card_image(
             place=table.name if table else hand.location,
             beat=(players[beat.seat].name, str(beat)) if beat else None,
         )
-        storage.save(key, png, "image/png")
+        try:
+            storage.save(key, png, "image/png")
+        except OSError as error:  # only a cache: it can always be drawn again
+            log.warning("Couldn't keep the picture of a hand: %s", error)
     return Response(content=png, media_type="image/png")

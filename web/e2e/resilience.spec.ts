@@ -44,7 +44,10 @@ test("signing out sticks, even while the page is still loading", async ({ page }
 test("an unreachable API shows an error, and trying again recovers", async ({ page }) => {
   await signUp(page, "Idan");
   await createGroup(page, "Thursday Night");
-  await page.route(/\/groups\/[^/]+$/, (route) => route.abort());
+  // Only the data: behind a gateway the page itself has an address like that too.
+  await page.route(/\/groups\/[^/]+$/, (route) =>
+    route.request().resourceType() === "document" ? route.continue() : route.abort(),
+  );
   await page.reload();
   await expect(page.getByText("Couldn't reach the server. Try again.")).toBeVisible();
 

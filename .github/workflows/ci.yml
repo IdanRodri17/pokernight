@@ -148,3 +148,89 @@ jobs:
           name: playwright-report
           path: web/playwright-report
           retention-days: 7
+
+  # The other jobs run the code. This one runs the images behind the gateway, like on
+  # the server, and logs in through it.
+  production:
+    name: Production stack (images, gateway)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml
+      COMPOSE_ENV_FILES: .env.prod
+      E2E_BASE_URL: https://localhost
+      E2E_API_URL: https://localhost/backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and start it
+        run: |
+          {
+            echo "DOMAIN=localhost" # Caddy signs its own certificate for this one
+            echo "ACME_EMAIL=ci@example.com"
+            for name in POSTGRES_PASSWORD API_JWT_SECRET AUTH_SECRET; do echo "$name=$(openssl rand -hex 32)"; done
+          } > .env.prod
+          docker compose up -d --build --wait --quiet-pull
+      - name: Play a night through the gateway
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test golden-path gateway
+      - name: Show server logs
+        if: failure()
+        run: docker compose logs --tail 200
+
+  # Only what passed everything above, and only from main. Each image is built on both
+  # kinds of CPU: emulating ARM makes compiling the packages take many minutes.
+  publish:
+    name: Publish ${{ matrix.image }} (${{ matrix.arch }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, migrations, web, e2e, production]
+    strategy:
+      matrix:
+        image: [api, web]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and push
+        env:
+          IMAGE: ${{ matrix.image }}
+          ARCH: ${{ matrix.arch }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY,,}-$IMAGE:sha-${GITHUB_SHA::7}-$ARCH"
+          source="https://github.com/$GITHUB_REPOSITORY"
+          case $IMAGE in
+            api) docker build -t "$name" --label "org.opencontainers.image.source=$source" backend ;;
+            web) docker build -t "$name" --label "org.opencontainers.image.source=$source" -f web/Dockerfile.prod web ;;
+          esac
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push -q "$name"
+
+  release:
+    name: Join the two CPUs under one name
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in api web; do
+            name="ghcr.io/${GITHUB_REPOSITORY,,}-$image"
+            tag="sha-${GITHUB_SHA::7}" # deploy this one: it never changes. "main" is the newest.
+            docker buildx imagetools create -t "$name:$tag" -t "$name:main" "$name:$tag-amd64" "$name:$tag-arm64"
+            echo "\`$name:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+          done
