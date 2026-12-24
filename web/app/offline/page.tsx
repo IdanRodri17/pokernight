@@ -1,11 +1,22 @@
+import type { Metadata } from "next";
+
+import { PRIMARY } from "@/lib/button";
+import { MessageScreen } from "@/lib/message-screen";
+
+export const metadata: Metadata = { title: "You're offline" };
+
+/** The service worker shows this in place of a page that can't be loaded. */
 export default function OfflinePage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
-      <div className="text-4xl">📡</div>
-      <h1 className="text-xl font-bold tracking-tight">You&apos;re offline</h1>
-      <p className="text-sm text-neutral-400">
-        PokerNight needs a connection to load your games. Reconnect and try again.
-      </p>
-    </main>
+    <MessageScreen
+      title="You're offline"
+      text="Your tables are safe. They'll be back as soon as your connection is."
+    >
+      {/* An empty address is the page they wanted. It works without any JavaScript, which
+          may not have been loaded, and an app on the home screen has no reload button. */}
+      <a href="" className={PRIMARY}>
+        Try again
+      </a>
+    </MessageScreen>
   );
 }

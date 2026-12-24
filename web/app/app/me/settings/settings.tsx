@@ -3,100 +3,134 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { ErrorNote } from "@/lib/states";
-import { useAction, useApi, useApiSend } from "@/lib/use-api";
-
-const CURRENCIES = [
-  { code: "ILS", label: "₪ Israeli shekel" },
-  { code: "USD", label: "$ US dollar" },
-  { code: "EUR", label: "€ Euro" },
-  { code: "GBP", label: "£ British pound" },
-];
-
-type Profile = { display_name: string; currency: string };
+import { leave } from "@/lib/api";
+import { PRIMARY, SECONDARY } from "@/lib/button";
+import { Chip } from "@/lib/chip";
+import { CURRENCIES } from "@/lib/currencies";
+import { Field, INPUT } from "@/lib/field";
+import { Icon } from "@/lib/icons";
+import { Name } from "@/lib/name";
+import { Screen } from "@/lib/screen";
+import { ErrorNote, Loading } from "@/lib/states";
+import { useAction, useApiSend } from "@/lib/use-api";
+import { type Me, useMe } from "@/lib/use-me";
 
 export function Settings() {
-  const { data: profile, error, mutate } = useApi<Profile>("/auth/me");
+  const { data: me, error, mutate } = useMe();
+  const signOut = useAction();
+  const [saved, setSaved] = useState(false);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
-      <Link href="/app" className="text-sm text-neutral-500 hover:text-neutral-300">
-        ← Home
-      </Link>
-      <h1 className="text-2xl font-bold tracking-tight">⚙️ Settings</h1>
-
+    <Screen tab="you" title="You">
       {error ? (
         <ErrorNote>{error.message}</ErrorNote>
-      ) : !profile ? (
-        <p className="text-sm text-neutral-600">Loading…</p>
+      ) : !me ? (
+        <Loading />
       ) : (
-        <ProfileForm profile={profile} onSaved={() => mutate()} />
+        <>
+          <div className="flex items-center gap-4 px-1">
+            <Chip id={me.id} name={me.display_name} size={76} />
+            <div className="min-w-0">
+              <Name className="text-xl font-bold tracking-tight">{me.display_name}</Name>
+              <p className="truncate text-[15px] text-muted">{me.email}</p>
+            </div>
+          </div>
+          <ProfileForm
+            key={JSON.stringify(me)}
+            me={me}
+            saved={saved}
+            onSaved={(changed) => {
+              setSaved(true);
+              mutate(changed, false);
+            }}
+          />
+        </>
       )}
-    </main>
+
+      <div className="flex flex-col gap-3 border-t border-white/10 pt-6">
+        {signOut.error && <ErrorNote>{signOut.error}</ErrorNote>}
+        <button
+          type="button"
+          onClick={() => signOut.run(() => leave("/login"))}
+          disabled={signOut.busy}
+          className={SECONDARY}
+        >
+          Sign out
+        </button>
+        <Link
+          href="/privacy"
+          className="self-center px-3 py-2 text-sm text-muted underline underline-offset-4 hover:text-ivory"
+        >
+          What we store about you
+        </Link>
+      </div>
+    </Screen>
   );
 }
 
-function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: () => void }) {
+function ProfileForm({
+  me,
+  saved,
+  onSaved,
+}: {
+  me: Me;
+  saved: boolean;
+  onSaved: (me: Me) => void;
+}) {
   const send = useApiSend();
   const { run, busy, error } = useAction();
-  const [displayName, setDisplayName] = useState(profile.display_name);
-  const [currency, setCurrency] = useState(profile.currency);
-  const [saved, setSaved] = useState(false);
+  const [name, setName] = useState(me.display_name);
+  const [currency, setCurrency] = useState(me.currency);
+  const changed = (name.trim() && name.trim() !== me.display_name) || currency !== me.currency;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
-    setSaved(false);
-    run(async () => {
-      await send("PATCH", "/me", { display_name: displayName.trim() || undefined, currency });
-      setSaved(true);
-      onSaved();
-    });
+    run(async () =>
+      onSaved(
+        await send<Me>("PATCH", "/me", { display_name: name.trim() || undefined, currency }),
+      ),
+    );
   }
 
   return (
     <form onSubmit={save} className="flex flex-col gap-5">
-      <label className="flex flex-col gap-1">
-        <span className="text-xs text-neutral-500">Display name</span>
+      <Field label="Your name">
         <input
-          value={displayName}
-          onChange={(e) => {
-            setDisplayName(e.target.value);
-            setSaved(false);
-          }}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
           maxLength={80}
-          className="rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+          dir="auto"
+          autoComplete="nickname"
+          className={INPUT}
         />
-      </label>
-
-      <label className="flex flex-col gap-1">
-        <span className="text-xs text-neutral-500">Currency</span>
+      </Field>
+      <Field
+        label="Your currency"
+        hint="For your own hands and results. Every table keeps its own currency."
+      >
         <select
           value={currency}
-          onChange={(e) => {
-            setCurrency(e.target.value);
-            setSaved(false);
-          }}
-          className="rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
+          onChange={(e) => setCurrency(e.target.value)}
+          className={`${INPUT} min-h-12`}
         >
           {CURRENCIES.map((c) => (
-            <option key={c.code} value={c.code}>
+            <option key={c.code} value={c.code} className="bg-panel">
               {c.label}
             </option>
           ))}
         </select>
-        <span className="text-xs text-neutral-600">
-          Used for your personal hands and bankroll. Each group keeps its own currency.
-        </span>
-      </label>
-
+      </Field>
       {error && <ErrorNote>{error}</ErrorNote>}
-
-      <button
-        type="submit"
-        disabled={busy}
-        className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
-      >
-        {busy ? "Saving…" : saved ? "Saved ✓" : "Save"}
+      <button type="submit" disabled={busy || !changed} className={PRIMARY}>
+        {busy ? (
+          "Saving…"
+        ) : saved && !changed ? (
+          <>
+            <Icon name="check" size={18} /> Saved
+          </>
+        ) : (
+          "Save"
+        )}
       </button>
     </form>
   );
