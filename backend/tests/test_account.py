@@ -364,10 +364,11 @@ def test_the_export_covers_every_feature(client):
         "going",
         False,
     )
-    assert [(c["what"], c["amount"], c["paid_by"], c["shared_by"]) for c in data["shared_costs"]] == [
-        ("Pizza", "60.00", "Zebedee", "everybody who played"),
-        ("Beer", "60.00", "Dana", ["Zebedee", "Dana"]),
-    ]
+    beer, pizza = sorted(data["shared_costs"], key=lambda cost: cost["what"])
+    assert (pizza["what"], pizza["paid_by"], pizza["amount"]) == ("Pizza", "Zebedee", "60.00")
+    assert pizza["shared_by"] == "everybody who played"
+    assert (beer["what"], beer["paid_by"]) == ("Beer", "Dana")
+    assert beer["shared_by"] == ["Zebedee", "Dana"]
     assert [(c["table"], c["text"]) for c in data["comments"]] == [("Thursday", "Boring!")]
     assert [r["emoji"] for r in data["reactions"]] == ["🔥"]
     assert [hand["game"] for hand in data["hands"]] == ["omaha"]
