@@ -28,6 +28,9 @@ yarn-error.log*
 dist/
 build/
 coverage/
+.coverage
+playwright-report/
+test-results/
 
 # OS / editor
 .DS_Store

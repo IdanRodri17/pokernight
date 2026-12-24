@@ -1,7 +1,8 @@
 """Application configuration, loaded from environment variables.
 
 All settings come from the environment (or a local .env file). In Docker the
-values are injected by docker-compose; for local dev, copy .env.example to .env.
+values are injected by docker-compose; for local dev, copy .env.example to
+backend/.env.
 """
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,7 +10,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,  # or a wrong setting would print the secrets in the log
     )
 
     # "dev" relaxes the production guards below. Set ENVIRONMENT=production in deploys.
@@ -26,6 +30,13 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed CORS origins. Never "*".
     cors_origins: str = "http://localhost:3000"
 
+    # Where a gateway serves the API, e.g. "/backend" when it shares the web app's
+    # domain. Requests work with and without it, so the gateway needn't strip it.
+    root_path: str = ""
+
+    # Serve Prometheus metrics on this port. Off unless set; never expose it publicly.
+    metrics_port: int | None = None
+
     # Max accepted upload size for the public winner endpoint (bytes).
     max_upload_bytes: int = 10 * 1024 * 1024
 
@@ -35,6 +46,10 @@ class Settings(BaseSettings):
     # Directory for stored media (hand-card images). Relative to the API's CWD;
     # in Docker a named volume is mounted here. Swap MediaStorage to S3 later.
     media_dir: str = "media"
+
+    @property
+    def is_dev(self) -> bool:
+        return self.environment.lower() == "dev"
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -55,7 +70,7 @@ class Settings(BaseSettings):
     def _guard_production_config(self) -> "Settings":
         if "*" in self.cors_origins_list:
             raise ValueError('CORS_ORIGINS must list explicit origins, never "*".')
-        if self.environment.lower() != "dev":
+        if not self.is_dev:
             secret = self.api_jwt_secret
             if len(secret) < 32 or "change-me" in secret.lower():
                 raise ValueError(

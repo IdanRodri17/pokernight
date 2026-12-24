@@ -8,7 +8,6 @@ existence isn't leaked). Money is integer minor units.
 import csv
 import io
 import uuid
-from collections import defaultdict
 from datetime import date
 from typing import Literal
 
@@ -18,9 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.group import Group
 from app.models.personal_entry import PersonalEntry
-from app.models.session import STATUS_CLOSED, BuyIn, GameSession, SessionPlayer
 from app.models.user import User
 from app.schemas import (
     BankrollLocation,
@@ -33,12 +30,8 @@ from app.schemas import (
     UserOut,
     UserUpdate,
 )
-from app.services.bankroll import (
-    SOURCE_GROUP,
-    SOURCE_MANUAL,
-    BankrollResult,
-    aggregate,
-)
+from app.services.bankroll import BankrollResult, aggregate
+from app.services.my_results import in_one_currency, played_results
 
 router = APIRouter(prefix="/me", tags=["bankroll"])
 
@@ -133,100 +126,29 @@ def delete_entry(
     db.commit()
 
 
-def _manual_results(
-    db: Session, user_id: uuid.UUID, start: date | None
-) -> list[BankrollResult]:
-    q = select(PersonalEntry).where(PersonalEntry.user_id == user_id)
-    if start is not None:
-        q = q.where(PersonalEntry.played_on >= start)
-    return [
-        BankrollResult(
-            played_on=e.played_on,
-            location=e.location,
-            net=e.net,
-            source=SOURCE_MANUAL,
-            ref_id=e.id,
-            duration_min=e.duration_min,
-        )
-        for e in db.scalars(q).all()
-    ]
-
-
-def _group_results(
-    db: Session, user_id: uuid.UUID, start: date | None
-) -> list[BankrollResult]:
-    """The user's net from each CLOSED group session they played (a reported
-    cash-out). Pulled live — never copied into personal_entries."""
-    players = db.scalars(
-        select(SessionPlayer).where(
-            SessionPlayer.user_id == user_id, SessionPlayer.cash_out.is_not(None)
-        )
-    ).all()
-    if not players:
-        return []
-    session_ids = [sp.session_id for sp in players]
-    sessions = {
-        s.id: s
-        for s in db.scalars(
-            select(GameSession).where(
-                GameSession.id.in_(session_ids), GameSession.status == STATUS_CLOSED
-            )
-        ).all()
-    }
-    buy_total: dict[uuid.UUID, int] = defaultdict(int)
-    for b in db.scalars(
-        select(BuyIn).where(BuyIn.session_id.in_(session_ids), BuyIn.user_id == user_id)
-    ).all():
-        buy_total[b.session_id] += b.amount
-
-    # An untitled session falls back to its group's name (e.g. "Idan's group")
-    # rather than a generic label.
-    group_names: dict[uuid.UUID, str] = {}
-    group_ids = {s.group_id for s in sessions.values()}
-    if group_ids:
-        group_names = {
-            g.id: g.name
-            for g in db.scalars(select(Group).where(Group.id.in_(group_ids))).all()
-        }
-
-    results: list[BankrollResult] = []
-    for sp in players:
-        session = sessions.get(sp.session_id)
-        if session is None:  # not closed
-            continue
-        if start is not None and session.played_on < start:
-            continue
-        results.append(
-            BankrollResult(
-                played_on=session.played_on,
-                location=(
-                    session.title
-                    or session.location
-                    or group_names.get(session.group_id)
-                    or "Group game"
-                ),
-                net=sp.cash_out - buy_total.get(sp.session_id, 0),
-                source=SOURCE_GROUP,
-                ref_id=session.id,
-                duration_min=None,
-            )
-        )
-    return results
+def _results(
+    db: Session, user: User, range: Range, currency: str | None
+) -> tuple[str, list[str], list[BankrollResult]]:
+    shown, currencies, results = in_one_currency(
+        played_results(db, user), user.currency, currency
+    )
+    start = _range_start(range) or date.min
+    return shown, currencies, [r for r in results if r.played_on >= start]
 
 
 @router.get("/bankroll", response_model=BankrollOut)
 def bankroll(
     range: Range = "all",
+    currency: str | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BankrollOut:
-    start = _range_start(range)
-    # Two disjoint sources; manual entries and group sessions never overlap.
-    results = _manual_results(db, user.id, start) + _group_results(db, user.id, start)
+    shown, currencies, results = _results(db, user, range, currency)
     stats = aggregate(results)
     return BankrollOut(
         range=range,
-        currency=user.currency,
+        currency=shown,
+        currencies=currencies,
         total_net=stats.total_net,
         sessions_count=stats.sessions_count,
         win_rate=stats.win_rate,
@@ -246,7 +168,9 @@ def bankroll(
         timeline=[
             BankrollTimelineItem(
                 date=r.played_on,
+                title=r.title,
                 location=r.location,
+                group_id=r.group_id,
                 net=r.net,
                 source=r.source,
                 ref_id=r.ref_id,
@@ -267,28 +191,29 @@ def _csv_safe(value: str) -> str:
 @router.get("/bankroll/export.csv")
 def export_bankroll_csv(
     range: Range = "all",
+    currency: str | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """Download the bankroll as a CSV ledger (oldest first, with a running total)."""
-    start = _range_start(range)
-    results = _manual_results(db, user.id, start) + _group_results(db, user.id, start)
+    shown, _, results = _results(db, user, range, currency)
     stats = aggregate(results)
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Date", "Location", "Source", "Net", "Running total", "Currency"])
+    writer.writerow(["Date", "Night", "Location", "Source", "Net", "Running total", "Currency"])
     running = 0
     for r in sorted(stats.timeline, key=lambda x: x.played_on):
         running += r.net
         writer.writerow(
             [
                 r.played_on.isoformat(),
+                _csv_safe(r.title or ""),
                 _csv_safe(r.location),
                 r.source,
                 f"{r.net / 100:.2f}",
                 f"{running / 100:.2f}",
-                _csv_safe(user.currency),
+                _csv_safe(shown),
             ]
         )
 

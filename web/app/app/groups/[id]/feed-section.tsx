@@ -1,101 +1,64 @@
 "use client";
 
-import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { SECONDARY } from "@/lib/button";
+import type { FeedEvent } from "@/lib/feed";
+import { Empty, ErrorNote, Loading } from "@/lib/states";
+import { useApiPages } from "@/lib/use-api";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
-import { formatMinor } from "@/lib/money";
+import { EventCard } from "./event-card";
 
-type FeedEvent = {
-  id: string;
-  type: string;
-  payload: {
-    hand_id?: string;
-    winner_name?: string | null;
-    winning_hand?: string | null;
-    pot?: number | null;
-  };
-  created_at: string;
-};
+const PAGE_SIZE = 15;
+/** Others react and comment while you look. */
+const LIVE_REFRESH_MS = 15_000;
 
-function HandLogged({ e, currency }: { e: FeedEvent; currency: string }) {
-  const p = e.payload;
-  return (
-    <Link
-      href={p.hand_id ? `/app/hands/${p.hand_id}` : "#"}
-      className="flex items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
-    >
-      <span className="min-w-0">
-        <span className="truncate">
-          🃏 {p.winner_name ? `${p.winner_name} won a hand` : "A hand was logged"}
-          {p.winning_hand ? (
-            <span className="text-neutral-400"> · {p.winning_hand}</span>
-          ) : null}
-        </span>
-        {p.pot != null && (
-          <span className="mt-0.5 block text-xs text-neutral-500">
-            pot {formatMinor(p.pot, currency)}
-          </span>
-        )}
-      </span>
-      <span className="shrink-0 text-xs text-neutral-500">{e.created_at.slice(0, 10)}</span>
-    </Link>
-  );
-}
-
+/** What happened at this table, and what the others say about it. */
 export function FeedSection({ groupId, currency }: { groupId: string; currency: string }) {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const [events, setEvents] = useState<FeedEvent[] | null>(null);
-  const [error, setError] = useState("");
+  const feed = useApiPages<FeedEvent>(`/groups/${groupId}/feed`, PAGE_SIZE, {
+    refreshInterval: LIVE_REFRESH_MS,
+  });
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}/feed`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setEvents(body);
-      setError("");
-    } else {
-      setEvents([]);
-      setError(apiError(body, "Couldn't load the feed"));
-    }
-  }, [token, groupId]);
+  /** Show the change straight away; put it back if the API says no. */
+  function change(next: FeedEvent, request: () => Promise<FeedEvent>) {
+    const put = (event: FeedEvent) => (pages: FeedEvent[][] = []) =>
+      pages.map((page) => page.map((e) => (e.id === event.id ? event : e)));
+    return feed.mutate(async (pages) => put(await request())(pages), {
+      optimisticData: put(next),
+      revalidate: false,
+    });
+  }
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
+  if (feed.error) return <ErrorNote>{feed.error.message}</ErrorNote>;
+  if (!feed.rows) return <Loading />;
+  if (feed.rows.length === 0) {
+    return (
+      <Empty title="Nothing happened yet">
+        Results and logged hands show up here, and everybody has something to say about them.
+      </Empty>
+    );
+  }
   return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold text-neutral-400">Activity</h2>
-      {error ? (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
-      ) : events === null ? (
-        <p className="text-sm text-neutral-600">Loading…</p>
-      ) : events.length === 0 ? (
-        <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">
-          Nothing yet — logged hands and results show up here.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {events.map((e) => (
-            <li key={e.id}>
-              {e.type === "hand_logged" ? (
-                <HandLogged e={e} currency={currency} />
-              ) : (
-                <div className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 text-sm text-neutral-400">
-                  {e.type}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+    <>
+      <ul className="flex flex-col gap-3">
+        {feed.rows.map((event) => (
+          <EventCard
+            key={event.id}
+            event={event}
+            currency={currency}
+            onReact={change}
+            onComment={() => feed.mutate()}
+          />
+        ))}
+      </ul>
+      {feed.hasMore && (
+        <button
+          type="button"
+          onClick={feed.loadMore}
+          disabled={feed.loadingMore}
+          className={SECONDARY}
+        >
+          Show older
+        </button>
       )}
-    </section>
+    </>
   );
 }

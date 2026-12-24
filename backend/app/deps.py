@@ -22,11 +22,11 @@ def get_current_user_id(
         )
     try:
         return decode_access_token(creds.credentials)
-    except (jwt.PyJWTError, ValueError, KeyError):
+    except (jwt.PyJWTError, ValueError, KeyError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
-        )
+        ) from exc
 
 
 def get_current_user(
@@ -34,7 +34,7 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> User:
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.is_guest:  # a guest has no login, or not any more
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )

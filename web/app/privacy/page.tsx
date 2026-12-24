@@ -1,86 +1,90 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
-import type { Metadata } from "next";
+import { Article, Section } from "@/lib/article";
+import { LINK } from "@/lib/button";
+import { SUPPORT_EMAIL } from "@/lib/contact";
+import { Screen } from "@/lib/screen";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy — PokerNight",
-};
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold text-neutral-400">{title}</h2>
-      <div className="space-y-2 text-sm leading-relaxed text-neutral-300">{children}</div>
-    </section>
-  );
-}
+export const metadata: Metadata = { title: "Privacy" };
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
-      <Link href="/" className="text-sm text-neutral-500 hover:text-neutral-300">
-        ← PokerNight
-      </Link>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">🔒 Privacy Policy</h1>
-        <p className="mt-1 text-xs text-neutral-500">Last updated 20 June 2026</p>
-      </div>
+    <Screen title="Privacy" back={{ href: "/", label: "PokerNight" }}>
+      <Article>
+        <div>
+          <p>
+            PokerNight is a companion app for home poker games: track buy-ins, settle up, keep a
+            bankroll and save hands. This is what we collect, and why.
+          </p>
+          <p className="mt-2 text-[15px] text-muted">Last updated 24 December 2026</p>
+        </div>
 
-      <p className="text-sm leading-relaxed text-neutral-300">
-        PokerNight is a companion app for home poker games — track buy-ins, settle up,
-        keep a bankroll, and save hands. This policy explains what we collect and why.
-      </p>
+        <Section title="What we collect">
+          <p>
+            <b>Your account.</b> Your email, your name, and your password as a secure hash.
+          </p>
+          <p>
+            <b>What you put in.</b> Tables, planned games and who comes, nights with their buy-ins,
+            costs and results, the hands you log, your comments, your bankroll, and any notes you
+            add.
+          </p>
+          <p>
+            <b>Photos of hands.</b>{" "}
+            {/* Written out: before text with an &apos; the compiler drops an ordinary space. */}
+            The photo goes to our card-reading service, which reads the cards. We don&apos;t keep
+            the photo, only the cards and the result you choose to save.
+          </p>
+        </Section>
 
-      <Section title="What we collect">
-        <p>
-          <span className="text-neutral-100">Account</span> — your email, display name, and a
-          securely hashed password.
-        </p>
-        <p>
-          <span className="text-neutral-100">Content you create</span> — groups, sessions and
-          their buy-ins/results, logged hands, bankroll entries, and any notes you add.
-        </p>
-        <p>
-          <span className="text-neutral-100">Hand photos</span> — when you log a hand, the photo
-          is sent to our card-detection service to read the cards. We don&apos;t keep the photo;
-          we store only the cards and result you choose to save.
-        </p>
-      </Section>
+        <Section title="How we use it">
+          <p>
+            Only to run the app for you: the ledger, settling up, the standings, your bankroll and
+            your hands. We do <b>not</b> sell your data or use it for advertising.
+          </p>
+        </Section>
 
-      <Section title="How we use it">
-        <p>
-          Only to run the app&apos;s features for you — the ledger, settlement, leaderboard,
-          bankroll, and hand history. We do <span className="text-neutral-100">not</span> sell your
-          data or use it for advertising.
-        </p>
-      </Section>
+        <Section title="Who can see it">
+          <p>
+            What happens at a table, the players of that table can see: names, answers, buy-ins,
+            costs, results, comments and the hands saved there. Your email, your bankroll and your
+            own hands are only for you.
+          </p>
+          <p>
+            Whoever has the invite link of a table sees its name, who hosts it and how many play
+            there. The host can replace the link at any time.
+          </p>
+        </Section>
 
-      <Section title="Storage & security">
-        <p>
-          Your data is stored in our database, passwords are hashed, and everything is served
-          over HTTPS. The app is hosted on Render; card detection is performed by an external
-          service (PokerVision) that processes the photo only to read the cards.
-        </p>
-      </Section>
+        <Section title="Where it is kept">
+          <p>
+            In our own database, on a server at a hosting company. Everything travels over HTTPS.
+            Cards are read by an external service (PokerVision), which uses the photo for nothing
+            else.
+          </p>
+        </Section>
 
-      <Section title="Your choices">
-        <p>
-          You can edit or delete your hands, sessions, and bankroll entries at any time in the
-          app. To delete your account and associated data, contact us.
-        </p>
-      </Section>
+        <Section title="Your choices">
+          <p>
+            In the app, under You, you can download everything we know about you, and delete your
+            account. You can also{" "}
+            <Link href="/delete-account" className={LINK}>
+              read what happens when you delete it
+            </Link>
+            .
+          </p>
+        </Section>
 
-      <Section title="Contact">
-        <p>
-          Questions or deletion requests:{" "}
-          <span className="text-emerald-300">support@pokernight.app</span>.
-        </p>
-      </Section>
-
-      <p className="text-xs leading-relaxed text-neutral-600">
-        This is a plain-language summary, not legal advice. If your use grows, consider a
-        lawyer-reviewed policy.
-      </p>
-    </main>
+        <Section title="Contact">
+          <p>
+            Questions? Write to{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={LINK}>
+              {SUPPORT_EMAIL}
+            </a>
+            .
+          </p>
+        </Section>
+      </Article>
+    </Screen>
   );
 }

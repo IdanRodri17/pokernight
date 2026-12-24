@@ -1,12 +1,12 @@
 """Alembic migration environment. Reads the DB URL and models from the app."""
 from logging.config import fileConfig
 
-from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
+import app.models  # noqa: F401  (register models on Base.metadata)
+from alembic import context
 from app.config import settings
 from app.database import Base
-import app.models  # noqa: F401  (register models on Base.metadata)
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
@@ -42,6 +42,9 @@ def run_migrations_online() -> None:
             compare_type=True,
         )
         with context.begin_transaction():
+            # Several copies of the API may start together. One migrates, the others
+            # wait here and then find nothing left to do. Released with the transaction.
+            connection.execute(text("SELECT pg_advisory_xact_lock(20261224)"))
             context.run_migrations()
 
 

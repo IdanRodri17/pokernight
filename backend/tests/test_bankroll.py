@@ -14,7 +14,6 @@ from app.services.bankroll import (
     aggregate,
 )
 
-
 # --- pure aggregation ---
 
 
@@ -151,13 +150,11 @@ def _auth(t):
     return {"Authorization": f"Bearer {t}"}
 
 
-def _run_closed_session(client, host_tok, opp_id, gid, *, host_net, played_on=None, title=None):
+def _run_closed_session(client, host_tok, opp_id, gid, *, host_net, played_on=None, **details):
     """Balanced two-player session (host + a guest the host reports for), closed."""
-    payload = {}
+    payload = dict(details)
     if played_on is not None:
         payload["played_on"] = played_on
-    if title is not None:
-        payload["title"] = title
     sid = client.post(f"/groups/{gid}/sessions", json=payload, headers=_auth(host_tok)).json()["id"]
     client.post(f"/sessions/{sid}/buyins", json={"amount": 10000}, headers=_auth(host_tok))
     client.post(
@@ -195,8 +192,8 @@ def test_bankroll_unions_manual_and_group_without_double_count(client):
     host = _signup(client, "br1@x.com", "Host")
     gid, guest_id = _new_group(client, host)
 
-    _run_closed_session(client, host, guest_id, gid, host_net=5000, title="Dave's place")
-    _run_closed_session(client, host, guest_id, gid, host_net=-2000, title="Dave's place")
+    _run_closed_session(client, host, guest_id, gid, host_net=5000, location="Dave's place")
+    _run_closed_session(client, host, guest_id, gid, host_net=-2000, location="Dave's place")
     client.post(
         "/me/entries",
         json={"played_on": "2026-05-01", "location": "Moshe's", "net": 10000},
@@ -310,6 +307,23 @@ def test_bankroll_untitled_group_session_uses_group_name(client):
     assert b["timeline"][0]["location"] == "Idan's group"
 
 
+def test_bankroll_counts_a_night_with_a_title_at_its_table(client):
+    host = _signup(client, "br12@x.com", "Host")
+    gid, guest_id = _new_group(client, host)  # called "G"
+    _run_closed_session(client, host, guest_id, gid, host_net=1000)
+    _run_closed_session(client, host, guest_id, gid, host_net=500, title="Hanukkah special")
+
+    b = client.get("/me/bankroll", headers=_auth(host)).json()
+    assert b["by_location"] == [{"location": "G", "net": 1500, "count": 2}]
+    assert {(t["title"], t["location"]) for t in b["timeline"]} == {
+        (None, "G"),
+        ("Hanukkah special", "G"),
+    }
+    assert {t["group_id"] for t in b["timeline"]} == {gid}
+    csv = client.get("/me/bankroll/export.csv", headers=_auth(host)).text
+    assert "Hanukkah special,G,group,5.00" in csv
+
+
 def test_bankroll_hours_from_manual_duration(client):
     host = _signup(client, "br5@x.com")
     client.post(
@@ -409,3 +423,40 @@ def test_bankroll_series_collapses_manual_and_group_on_the_same_date(client):
     assert len(b["series"]) == 1  # both same-date results fold into one point
     assert b["series"][0]["cumulative_net"] == 1500
     assert b["series"][0]["date"] == today.isoformat()
+
+
+def test_bankroll_never_adds_up_different_currencies(client):
+    host = _signup(client, "money@x.com", "Host")
+    shekels, dana = _new_group(client, host)
+    dollars = client.post(
+        "/groups", json={"name": "Vegas", "currency": "USD"}, headers=_auth(host)
+    ).json()["id"]
+    omer = client.post(
+        f"/groups/{dollars}/members/guest", json={"display_name": "Omer"}, headers=_auth(host)
+    ).json()["user_id"]
+    _run_closed_session(client, host, dana, shekels, host_net=5000)
+    _run_closed_session(client, host, omer, dollars, host_net=-2000)
+    client.post(
+        "/me/entries",
+        json={"played_on": "2026-05-01", "location": "Moshe's", "net": 100},
+        headers=_auth(host),
+    )
+
+    mine = client.get("/me/bankroll", headers=_auth(host)).json()
+    assert (mine["currency"], mine["total_net"], mine["sessions_count"]) == ("ILS", 5100, 2)
+    assert mine["currencies"] == ["ILS", "USD"]  # the player's own first
+    other = client.get("/me/bankroll?currency=USD", headers=_auth(host)).json()
+    assert (other["currency"], other["total_net"], other["sessions_count"]) == ("USD", -2000, 1)
+    csv = client.get("/me/bankroll/export.csv?currency=USD", headers=_auth(host)).text
+    assert len(csv.splitlines()) == 2 and "-20.00,-20.00,USD" in csv
+
+
+def test_bankroll_opens_on_the_currency_the_player_plays_in(client):
+    host = _signup(client, "abroad@x.com", "Host")
+    gid = client.post("/groups", json={"name": "V", "currency": "USD"}, headers=_auth(host)).json()["id"]
+    guest = client.post(
+        f"/groups/{gid}/members/guest", json={"display_name": "G"}, headers=_auth(host)
+    ).json()["user_id"]
+    _run_closed_session(client, host, guest, gid, host_net=700)
+    b = client.get("/me/bankroll", headers=_auth(host)).json()
+    assert (b["currency"], b["total_net"], b["currencies"]) == ("USD", 700, ["USD"])

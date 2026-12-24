@@ -1,11 +1,13 @@
 # Deploying PokerNight (production)
 
-Two supported paths:
+Three supported paths:
 
 - **Option A — Render** (managed, recommended for a beta): one `render.yaml`
   Blueprint provisions the api, web, and Postgres. No server to run.
 - **Option B — Your own VPS** (cheapest, full control): the
   `docker-compose.prod.yml` + Caddy stack on a single box, one domain, no CORS.
+- **Option C — Kubernetes**: the images from GitHub, in your own cluster. What the app
+  needs and a step-by-step practice plan are in [docs/kubernetes.md](docs/kubernetes.md).
 
 The card detector (PokerVision) is a separate hosted service called over HTTPS —
 nothing to deploy for it either way.
@@ -50,7 +52,7 @@ A single Docker Compose stack behind a Caddy reverse proxy that terminates HTTPS
 and serves everything on one domain:
 
 - `https://your-domain/` → the Next.js web app
-- `https://your-domain/api/*` → the FastAPI backend (the `/api` prefix is stripped)
+- `https://your-domain/backend/*` → the FastAPI backend (`/api` belongs to the web app)
 
 Because the browser uses one origin, there's no CORS to configure.
 
@@ -85,7 +87,7 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 Caddy automatically obtains and renews the TLS certificate on first run. After a
 minute, open `https://your-domain` — sign up and you're live.
 
-> Migrations run automatically: the API container runs `alembic upgrade head` on
+> Migrations run automatically: the API container runs `alembic upgrade heads` on
 > every start (see `backend/entrypoint.sh`).
 
 ### Operating it
@@ -106,6 +108,8 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 # Database
 docker compose --env-file .env.prod -f docker-compose.prod.yml exec postgres \
   pg_dump -U pokernight pokernight > backup-$(date +%F).sql
+# People who delete their account are promised that backups forget them after 30 days.
+find . -maxdepth 1 -name 'backup-*.sql' -mtime +30 -delete
 # Hand-card images live in the `pokernight-prod_media` Docker volume.
 ```
 
@@ -121,9 +125,12 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml down
   `openssl`-generated values.
 - **First card read is slow.** The PokerVision Space cold-starts (~30s) after
   idle; subsequent reads are fast. This is expected, not a deploy problem.
-- **Changing the domain** means rebuilding `web` (the API URL is baked into the
-  browser bundle at build time): update `DOMAIN` in `.env.prod` and re-run the
-  `up -d --build` command.
+- **Changing the domain**: update `DOMAIN` in `.env.prod` and re-run the `up -d` command.
+- **Limits.** In production the API allows 10 wrong passwords per account every 15
+  minutes, and 30 sign-ups and 30 photos per address every hour. They are counted in
+  memory, so a restart forgets them.
+- **Logs** of the API are JSON, one line per request. The `X-Request-ID` header of an
+  answer finds its line.
 - **Firewall**: only 80/443 need to be public. Postgres, the API, and the web
   server are reachable only inside the Docker network.
 
@@ -134,6 +141,9 @@ thin shell around it. **Classify the app as utility/social, not gambling** — i
 tracks and settles home games; there is no real-money wagering in the app.
 
 Privacy policy URL (both stores require one): `https://<web-domain>/privacy`.
+Account deletion URL (Google Play asks for it under Data safety):
+`https://<web-domain>/delete-account`. Both pages name `SUPPORT_EMAIL` from
+`web/lib/contact.ts`: make it an address that you read.
 
 ### No-store install (works today, free)
 

@@ -1,28 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
-import { apiError } from "@/lib/api-error";
-import { apiFetch } from "@/lib/api";
-import { FELT_SOFT } from "@/lib/felt";
-import { netClass, netLabel } from "@/lib/money";
+import { QUIET, SECONDARY, SMALL } from "@/lib/button";
+import { shortDay } from "@/lib/day";
+import { Icon } from "@/lib/icons";
+import { currencySymbol } from "@/lib/money";
+import { Name } from "@/lib/name";
+import { BigNet, Net } from "@/lib/net";
+import { clothFor } from "@/lib/palette";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
+import { recapYear } from "@/lib/recap-year";
+import { Screen } from "@/lib/screen";
+import { Segments } from "@/lib/segments";
+import { Empty, ErrorNote, Loading } from "@/lib/states";
+import { Tile, Tiles } from "@/lib/tile";
+import { useAction, useApi } from "@/lib/use-api";
+import { useDownload } from "@/lib/use-download";
 
+import { RecapCard } from "../recap/recap-card";
 import { BankrollGraph } from "./bankroll-graph";
 
-type Location = { location: string; net: number; count: number };
-type TimelineItem = {
+type Place = { location: string; net: number; count: number };
+type Game = {
   date: string;
+  title: string | null;
   location: string;
+  group_id: string | null; // null for a game logged by hand
   net: number;
-  source: "manual" | "group";
   ref_id: string;
 };
-type Bankroll = {
-  range: string;
+type Summary = {
   currency: string;
+  currencies: string[];
   total_net: number;
   sessions_count: number;
   win_rate: number | null;
@@ -31,218 +42,192 @@ type Bankroll = {
   biggest_loss: number | null;
   hours: number | null;
   hourly_rate: number | null;
-  by_location: Location[];
+  by_location: Place[];
   series: { date: string; cumulative_net: number }[];
-  timeline: TimelineItem[];
+  timeline: Game[];
 };
 
-function Tile({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
+const SHORT_LIST = 8;
+
+/** Everything I ever won or lost, at my tables and elsewhere. */
+export function Bankroll() {
+  const [range, setRange] = useState<Range>("all");
+  const [currency, setCurrency] = useState<string | null>(null); // null: the server picks
+  const query = `range=${range}${currency ? `&currency=${currency}` : ""}`;
+  const { data: money, error } = useApi<Summary>(`/me/bankroll?${query}`, {
+    keepPreviousData: true,
+  });
+
   return (
-    <div className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-3 py-2.5">
-      <p className="text-[11px] text-neutral-500">{label}</p>
-      <p className={`mt-0.5 text-sm font-semibold ${valueClass ?? "text-neutral-200"}`}>{value}</p>
-    </div>
+    <Screen
+      wide
+      tab="money"
+      title="Money"
+      action={
+        <Link href="/app/bankroll/new" className={SMALL}>
+          <Icon name="plus" size={18} /> Add a game
+        </Link>
+      }
+    >
+      {error && <ErrorNote>{error.message}</ErrorNote>}
+      {!money ? (
+        !error && <Loading />
+      ) : (
+        <>
+          <div className="flex flex-col gap-3 lg:flex-row lg:*:flex-1">
+            <RangeToggle range={range} onChange={setRange} />
+            {money.currencies.length > 1 && (
+              <Segments
+                label="Currency"
+                options={money.currencies.map((c) => ({
+                  key: c,
+                  label: `${currencySymbol(c).trim()} ${c}`,
+                }))}
+                value={money.currency}
+                onChange={setCurrency}
+              />
+            )}
+          </div>
+          {money.sessions_count === 0 ? (
+            <Empty title={range === "all" ? "No games yet" : "No games in this period"}>
+              Nights at your tables are counted here once they&apos;re closed. Played somewhere
+              else? Add that game yourself.
+            </Empty>
+          ) : (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-10">
+              <Totals money={money} />
+              <div className="flex flex-col gap-8">
+                <Places places={money.by_location} currency={money.currency} />
+                <Games games={money.timeline} currency={money.currency} query={query} />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </Screen>
   );
 }
 
-export function BankrollDashboard() {
-  const { data } = useSession();
-  const token = data?.accessToken;
-  const [range, setRange] = useState<Range>("all");
-  const [b, setB] = useState<Bankroll | null>(null);
-  const [error, setError] = useState("");
-  const cur = b?.currency ?? "ILS";
-  const money = (n: number | null) => (n === null ? "—" : netLabel(n, cur));
+function Totals({ money }: { money: Summary }) {
+  const { currency, sessions_count: games } = money;
+  const net = (amount: number | null) =>
+    amount === null ? "None" : <Net amount={amount} currency={currency} />;
+  return (
+    <section className="flex flex-col gap-5">
+      <div className="px-1">
+        <BigNet amount={money.total_net} currency={currency} />
+        <p className="mt-2 text-muted">
+          in {games} {games === 1 ? "game" : "games"}
+        </p>
+      </div>
+      <BankrollGraph series={money.series} currency={currency} />
+      <Tiles>
+        <Tile label="Games won">
+          {money.win_rate === null ? "None" : `${Math.round(money.win_rate * 100)}%`}
+        </Tile>
+        <Tile label="On average">{net(money.avg_session)}</Tile>
+        <Tile label="Best night">{net(money.biggest_win)}</Tile>
+        <Tile label="Worst night">{net(money.biggest_loss)}</Tile>
+        {money.hours !== null && (
+          <>
+            <Tile label="Hours logged">{money.hours}</Tile>
+            <Tile label="Per hour">{net(money.hourly_rate)}</Tile>
+          </>
+        )}
+      </Tiles>
+      <RecapCard year={recapYear()} line="Your best night, and a picture to share" />
+    </section>
+  );
+}
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/me/bankroll?range=${range}`, token);
-    const body = await res.json().catch(() => null);
-    if (res.ok) {
-      setB(body);
-      setError("");
-    } else {
-      setError(apiError(body, "Couldn't load your bankroll"));
-    }
-  }, [token, range]);
+function Places({ places, currency }: { places: Place[]; currency: string }) {
+  if (places.length < 2) return null; // the total says it all
+  const most = Math.max(...places.map((p) => Math.abs(p.net)), 1);
+  return (
+    <section>
+      <h2 className="mb-1 font-semibold">Where you play</h2>
+      <ul>
+        {places.map((p) => (
+          <li key={p.location} className="py-2.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate">
+                <bdi className="font-medium">{p.location}</bdi>{" "}
+                <span className="text-sm text-muted">
+                  {p.count} {p.count === 1 ? "game" : "games"}
+                </span>
+              </span>
+              <Net amount={p.net} currency={currency} />
+            </div>
+            <div aria-hidden className="mt-2 h-1.5 rounded-full bg-panel">
+              <div
+                className={`h-full min-w-1.5 rounded-full ${p.net < 0 ? "bg-down" : "bg-up"}`}
+                style={{ width: `${(100 * Math.abs(p.net)) / most}%` }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // The export endpoint is auth-gated, so fetch as a blob and trigger a download.
-  async function exportCsv() {
-    if (!token) return;
-    const res = await apiFetch(`/me/bankroll/export.csv?range=${range}`, token);
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `pokernight-bankroll-${range}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  }
+function Games({ games, currency, query }: { games: Game[]; currency: string; query: string }) {
+  const download = useDownload();
+  const { run, busy, error } = useAction();
+  const [all, setAll] = useState(false);
+  const shown = all ? games : games.slice(0, SHORT_LIST);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
-      <Link href="/app" className="text-sm text-neutral-500 hover:text-neutral-300">
-        ← Home
-      </Link>
-
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">📈 My Bankroll</h1>
-        <Link
-          href="/app/bankroll/new"
-          className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400"
+    <section>
+      <div className="mb-1 flex items-center justify-between">
+        <h2 className="font-semibold">Results</h2>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            run(() => download(`/me/bankroll/export.csv?${query}`, `pokernight-${currency}.csv`))
+          }
+          aria-label="Download as a spreadsheet"
+          className={`${QUIET} -mr-3`}
         >
-          + Add entry
-        </Link>
+          <Icon name="download" size={18} /> Download
+        </button>
       </div>
-
-      {error && (
-        <p className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <ul className="-mx-2">
+        {shown.map((g) => (
+          <li key={g.ref_id}>
+            <Link
+              href={g.group_id ? `/app/sessions/${g.ref_id}` : `/app/bankroll/${g.ref_id}/edit`}
+              className="flex items-center gap-3 rounded-2xl px-2 py-2.5 transition hover:bg-panel"
+            >
+              <span
+                className="grid size-10 place-items-center rounded-2xl bg-raised"
+                style={g.group_id ? { background: clothFor(g.group_id).background } : undefined}
+              >
+                <Icon name={g.group_id ? "tables" : "pencil"} size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <Name className="font-medium">{g.title || g.location}</Name>
+                <span className="block truncate text-sm text-muted">
+                  {g.title && (
+                    <>
+                      <bdi>{g.location}</bdi>,{" "}
+                    </>
+                  )}
+                  {shortDay(g.date)}
+                </span>
+              </span>
+              <Net amount={g.net} currency={currency} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {games.length > shown.length && (
+        <button type="button" onClick={() => setAll(true)} className={`${SECONDARY} mt-2 w-full`}>
+          Show all {games.length}
+        </button>
       )}
-      {b === null ? (
-        error ? null : <p className="text-sm text-neutral-600">Loading…</p>
-      ) : (
-        <>
-          {/* Lifetime net */}
-          <div
-            className="rounded-xl border border-emerald-900/30 p-5 text-center"
-            style={{ background: FELT_SOFT }}
-          >
-            <div className="flex items-center justify-center">
-              <RangeToggle range={range} onChange={setRange} />
-            </div>
-            <p className="mt-3 text-xs text-neutral-500">Lifetime net</p>
-            <p className={`mt-1 text-4xl font-bold ${netClass(b.total_net)}`}>
-              {netLabel(b.total_net, cur)}
-            </p>
-            <p className="mt-1 text-xs text-neutral-600">
-              across {b.sessions_count} {b.sessions_count === 1 ? "game" : "games"}
-            </p>
-          </div>
-
-          {b.sessions_count === 0 ? (
-            <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-5 text-center text-sm text-neutral-500">
-              Nothing in this range yet. Log a game you played elsewhere, or close a
-              group session.
-            </p>
-          ) : (
-            <>
-              {/* Cumulative profit graph (the bankroll curve) */}
-              <BankrollGraph series={b.series} currency={cur} />
-
-              {/* Stat tiles */}
-              <div className="grid grid-cols-2 gap-2">
-                <Tile label="Games" value={`${b.sessions_count}`} />
-                <Tile
-                  label="Win rate"
-                  value={b.win_rate === null ? "—" : `${Math.round(b.win_rate * 100)}%`}
-                />
-                <Tile label="Avg / game" value={money(b.avg_session)} valueClass={netClass(b.avg_session ?? 0)} />
-                <Tile label="Biggest win" value={money(b.biggest_win)} valueClass="text-emerald-300" />
-                <Tile label="Biggest loss" value={money(b.biggest_loss)} valueClass="text-red-300" />
-                {b.hours !== null && (
-                  <Tile
-                    label="Hourly rate"
-                    value={b.hourly_rate === null ? "—" : `${netLabel(b.hourly_rate, cur)}/hr`}
-                    valueClass={netClass(b.hourly_rate ?? 0)}
-                  />
-                )}
-              </div>
-              {b.hours !== null && (
-                <p className="-mt-3 text-center text-xs text-neutral-600">
-                  {b.hours}h played
-                </p>
-              )}
-
-              {/* By location */}
-              {b.by_location.length > 0 && (
-                <section>
-                  <h2 className="mb-2 text-sm font-semibold text-neutral-400">By location</h2>
-                  <ul className="flex flex-col gap-2">
-                    {b.by_location.map((l) => (
-                      <li
-                        key={l.location}
-                        className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5"
-                      >
-                        <span className="min-w-0 truncate">
-                          <span className="font-medium">{l.location}</span>
-                          <span className="ml-2 text-xs text-neutral-500">
-                            {l.count} {l.count === 1 ? "game" : "games"}
-                          </span>
-                        </span>
-                        <span className={`shrink-0 text-sm font-semibold ${netClass(l.net)}`}>
-                          {netLabel(l.net, cur)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              {/* Timeline */}
-              <section>
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-neutral-400">Results</h2>
-                  <button
-                    onClick={exportCsv}
-                    className="text-xs text-emerald-400 hover:underline"
-                  >
-                    ⬇ Export CSV
-                  </button>
-                </div>
-                <ul className="flex flex-col gap-2">
-                  {b.timeline.map((t, i) => {
-                    const href =
-                      t.source === "manual"
-                        ? `/app/bankroll/${t.ref_id}/edit`
-                        : `/app/sessions/${t.ref_id}`;
-                    return (
-                      <li key={`${t.source}-${t.ref_id}-${i}`}>
-                        <Link
-                          href={href}
-                          className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3 transition hover:border-neutral-700"
-                        >
-                          <span className="min-w-0">
-                            <span className="flex items-center gap-2">
-                              <span className="truncate font-medium">{t.location}</span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                                  t.source === "group"
-                                    ? "bg-emerald-500/15 text-emerald-300"
-                                    : "bg-neutral-700/50 text-neutral-300"
-                                }`}
-                              >
-                                {t.source}
-                              </span>
-                            </span>
-                            <span className="mt-0.5 block text-xs text-neutral-500">{t.date}</span>
-                          </span>
-                          <span className={`shrink-0 text-sm font-semibold ${netClass(t.net)}`}>
-                            {netLabel(t.net, cur)}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            </>
-          )}
-
-          <p className="rounded-lg border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-xs text-neutral-500">
-            Your PokerNight group games are counted automatically — add entries here only
-            for games played elsewhere.
-          </p>
-        </>
-      )}
-    </main>
+    </section>
   );
 }

@@ -9,8 +9,11 @@ Step 12: persist a confirmed hand and read it back —
   GET  /groups/{id}/hands  hand history
   GET  /hands/{id}         a single hand + its players
 All reads/writes require group membership (404, never 403, for non-members).
+POST /hands/evaluate only compares cards, so it is open to everybody.
 """
+import logging
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import delete, func, or_, select
@@ -36,8 +39,11 @@ from app.schemas import (
     HandUpdate,
     PersonalHandCreate,
 )
-from app.services import card_image, detection, feed, pokervision
+from app.services import card_image, detection, evaluator, feed, palette
 from app.services.storage import MediaStorage, get_media_storage
+from app.services.street_equity import bad_beat, street_equities
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["hands"])
 
@@ -63,6 +69,17 @@ def _can_view_hand(db: Session, hand: Hand, user_id: uuid.UUID) -> bool:
     return _member(db, hand.group_id, user_id) is not None
 
 
+def _who_sits_there(db: Session, group_id: uuid.UUID) -> list[uuid.UUID]:
+    """In the order they joined, which decides the colors of their chips."""
+    return list(
+        db.scalars(
+            select(GroupMember.user_id)
+            .where(GroupMember.group_id == group_id, GroupMember.status == STATUS_ACTIVE)
+            .order_by(GroupMember.created_at, GroupMember.id)
+        )
+    )
+
+
 def _currency_for(db: Session, hand: Hand) -> str:
     if hand.group_id is None:
         # personal hand → the logger's preferred currency
@@ -83,7 +100,7 @@ def _invalidate_card_image(storage: MediaStorage, hand_id: uuid.UUID) -> None:
 
 
 def _won_flags(analysis: dict):
-    """Per-player 'won' from the detector's/evaluator's called winner."""
+    """Per-player 'won' from the detector's called winner."""
     winner = analysis.get("winner") or {}
     winner_name = winner.get("name")
     tie = bool(analysis.get("tie", False))
@@ -135,30 +152,19 @@ def detect_hand(
 
 
 @router.post("/hands/evaluate", response_model=HandEvaluateResult)
-def evaluate_hand(
-    body: HandEvaluateRequest,
-    user: User = Depends(get_current_user),
-) -> HandEvaluateResult:
-    """Re-evaluate the winner after the user corrects the cards (heads-up)."""
+def evaluate_hand(body: HandEvaluateRequest) -> HandEvaluateResult:
+    """Who wins with these cards? The page for visitors without an account asks too."""
     try:
-        data = pokervision.evaluate(
-            body.player1_cards, body.community_cards, body.player2_cards
-        )
-    except pokervision.PokerVisionError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
-    analysis = data.get("game_analysis") or {}
-    won, winning_hand, tie = _won_flags(analysis)
+        seats = evaluator.showdown(body.hands, body.board, body.game_type)
+    except ValueError as exc:  # a card that doesn't exist, or one dealt twice
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    winners = [s for s in seats if s.won]
     return HandEvaluateResult(
-        winning_hand=winning_hand,
-        tie=tie,
-        players=[
-            HandEvaluatePlayer(
-                name=p.get("name"),
-                hand_description=p.get("hand_description"),
-                won=won(p),
-            )
-            for p in analysis.get("players", [])
-        ],
+        winning_hand=winners[0].description,
+        tie=len(winners) > 1,
+        players=[HandEvaluatePlayer(hand_description=s.description, won=s.won) for s in seats],
     )
 
 
@@ -175,6 +181,7 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         currency=_currency_for(db, hand),
         session_id=hand.session_id,
         logged_by=hand.logged_by,
+        game_type=hand.game_type,
         board=hand.board,
         pot=hand.pot,
         tags=hand.tags,
@@ -185,6 +192,7 @@ def _hand_out(db: Session, hand: Hand) -> HandOut:
         photo_url=hand.photo_url,
         created_at=hand.created_at,
         players=[HandPlayerOut.model_validate(p) for p in players],
+        bad_beat=bad_beat(players),
     )
 
 
@@ -215,6 +223,7 @@ def create_hand(
         group_id=group_id,
         session_id=body.session_id,
         logged_by=user.id,
+        game_type=body.game_type,
         board=body.board,
         pot=body.pot,
         tags=body.tags,
@@ -225,6 +234,7 @@ def create_hand(
     )
     db.add(hand)
     db.flush()
+    equities = street_equities(body.board, [p.hole_cards for p in body.players])
     for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
@@ -235,16 +245,16 @@ def create_hand(
                 won=p.won,
                 hand_description=p.hand_description,
                 position=i,
+                equity_by_street=equities[i],
             )
         )
-    winner = next((p for p in body.players if p.won), None)
     feed.emit(
         db,
         group_id,
         feed.TYPE_HAND_LOGGED,
         {
             "hand_id": str(hand.id),
-            "winner_name": winner.name if winner else None,
+            "winners": [feed.winner(p.user_id, p.name) for p in body.players if p.won],
             "winning_hand": body.winning_hand,
             "pot": body.pot,
         },
@@ -320,6 +330,8 @@ def _summaries(db: Session, hands: list[Hand]) -> list[HandSummary]:
     return [
         HandSummary(
             id=h.id,
+            group_id=h.group_id,
+            game_type=h.game_type,
             board=h.board,
             pot=h.pot,
             currency=currency_for(h),
@@ -359,6 +371,7 @@ def create_personal_hand(
         group_id=None,
         session_id=None,
         logged_by=user.id,
+        game_type=body.game_type,
         board=body.board,
         pot=body.pot,
         tags=body.tags,
@@ -369,6 +382,7 @@ def create_personal_hand(
     )
     db.add(hand)
     db.flush()
+    equities = street_equities(body.board, [p.hole_cards for p in body.players])
     for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
@@ -379,6 +393,7 @@ def create_personal_hand(
                 won=p.won,
                 hand_description=p.hand_description,
                 position=i,
+                equity_by_street=equities[i],
             )
         )
     db.commit()
@@ -438,6 +453,7 @@ def update_hand(
                     status_code=status.HTTP_404_NOT_FOUND, detail="That player isn't in this group"
                 )
 
+    hand.game_type = body.game_type
     hand.board = body.board
     hand.pot = body.pot
     hand.tags = body.tags
@@ -450,6 +466,7 @@ def update_hand(
 
     db.execute(delete(HandPlayer).where(HandPlayer.hand_id == hand.id))
     db.flush()
+    equities = street_equities(body.board, [p.hole_cards for p in body.players])
     for i, p in enumerate(body.players):
         db.add(
             HandPlayer(
@@ -460,9 +477,12 @@ def update_hand(
                 won=p.won,
                 hand_description=p.hand_description,
                 position=i,
+                equity_by_street=equities[i],
             )
         )
 
+    # Its picture is kept under this time, so every replica draws a new one.
+    hand.updated_at = datetime.now(UTC)
     _invalidate_card_image(storage, hand_id)
     db.commit()
     db.refresh(hand)
@@ -479,34 +499,38 @@ def hand_card_image(
     """A shareable PNG of the hand (board + players + winner + pot).
 
     Rendered once and cached in MediaStorage; subsequent requests serve the blob.
-    Editing a hand invalidates the cache (see update_hand), and the cache key
-    includes the group currency, so a currency change renders a fresh image.
+    The cache key has the time of the last edit and the group's currency, so changing
+    either renders a fresh image.
     """
     hand = db.get(Hand, hand_id)
     if hand is None or not _can_view_hand(db, hand, user.id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hand not found")
 
     currency = _currency_for(db, hand)
-    key = f"hands/{hand_id}-{currency}.png"
+    key = f"hands/{hand_id}-{hand.updated_at.timestamp()}-{currency}.png"
     png = storage.load(key)
     if png is None:
         players = db.scalars(
             select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.position)
         ).all()
+        table = db.get(Group, hand.group_id) if hand.group_id else None
+        beat = bad_beat(players)
         png = card_image.render_hand(
             hand.board,
             [
-                {
-                    "name": p.name,
-                    "hole_cards": p.hole_cards,
-                    "won": p.won,
-                    "hand_description": p.hand_description,
-                }
+                card_image.Seat(p.name, p.hole_cards, p.won, p.hand_description, p.user_id)
                 for p in players
             ],
-            hand.winning_hand,
             hand.pot,
             currency,
+            game=hand.game_type,
+            cloth=palette.cloth_for(table.id if table else "personal"),
+            looks=palette.chip_looks(_who_sits_there(db, table.id)) if table else {},
+            place=table.name if table else hand.location,
+            beat=(players[beat.seat].name, str(beat)) if beat else None,
         )
-        storage.save(key, png, "image/png")
+        try:
+            storage.save(key, png, "image/png")
+        except OSError as error:  # only a cache: it can always be drawn again
+            log.warning("Couldn't keep the picture of a hand: %s", error)
     return Response(content=png, media_type="image/png")

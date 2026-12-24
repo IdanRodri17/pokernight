@@ -7,12 +7,13 @@ minor units.
 """
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app.services.feed as feed
 from app.database import get_db
 from app.deps import get_current_user
 from app.models.group import ROLE_HOST, STATUS_ACTIVE, Group, GroupMember
@@ -20,16 +21,19 @@ from app.models.session import (
     STATUS_CLOSED,
     STATUS_OPEN,
     TYPE_CASH,
+    TYPE_TOURNAMENT,
     BuyIn,
     GameSession,
     SessionPlayer,
 )
-from app.models.settlement import STATUS_PAID, STATUS_PENDING, Settlement
+from app.models.settlement import STATUS_PAID, Settlement
 from app.models.user import User
 from app.schemas import (
     BuyInCreate,
     BuyInOut,
     CashOutSet,
+    GroupMemberOut,
+    PrizesSet,
     SessionCreate,
     SessionOut,
     SessionPlayerOut,
@@ -38,7 +42,8 @@ from app.schemas import (
     SettlementOut,
     SettlementUpdate,
 )
-from app.services.settlement import simplify_debts
+from app.services import nights
+from app.services.settle_up import settle
 
 router = APIRouter(tags=["sessions"])
 
@@ -94,7 +99,12 @@ def _resolve_target(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the host can report for another player",
         )
-    if _group_member(db, session.group_id, target_user_id) is None:
+    if _group_member(db, session.group_id, target_user_id) is None and not db.scalar(
+        # Somebody who left the table in the middle of a night still has chips there.
+        select(SessionPlayer.id).where(
+            SessionPlayer.session_id == session.id, SessionPlayer.user_id == target_user_id
+        )
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="That player isn't in this group",
@@ -110,7 +120,9 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
         select(BuyIn).where(BuyIn.session_id == session.id).order_by(BuyIn.created_at)
     ).all()
     members = db.scalars(
-        select(GroupMember).where(GroupMember.group_id == session.group_id)
+        select(GroupMember)
+        .where(GroupMember.group_id == session.group_id)
+        .order_by(GroupMember.created_at, GroupMember.id)
     ).all()
     names = {m.user_id: m.display_name for m in members}
     guest_ids = set(
@@ -123,9 +135,7 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
     caller_role = next((m.role for m in members if m.user_id == caller_id), None)
     is_host = caller_role == ROLE_HOST
     can_rename = is_host or session.created_by == caller_id
-    currency = (
-        db.scalar(select(Group.currency).where(Group.id == session.group_id)) or "ILS"
-    )
+    group = db.get(Group, session.group_id)
     by_user: dict[uuid.UUID, list[BuyIn]] = defaultdict(list)
     for b in buyins:
         by_user[b.user_id].append(b)
@@ -157,14 +167,28 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
     return SessionOut(
         id=session.id,
         group_id=session.group_id,
-        currency=currency,
+        group_name=group.name,
+        currency=group.currency,
         title=session.title,
         location=session.location,
         played_on=session.played_on,
+        started_at=session.created_at,
         status=session.status,
+        type=session.type,
         is_host=is_host,
         can_rename=can_rename,
         players=out_players,
+        members=[
+            GroupMemberOut(
+                user_id=m.user_id,
+                display_name=m.display_name,
+                role=m.role,
+                status=m.status,
+                is_guest=m.user_id in guest_ids,
+            )
+            for m in members
+            if m.status == STATUS_ACTIVE
+        ],
         total_buy_ins=total_buy,
         total_cash_outs=total_cash,
         balance=total_cash - total_buy,
@@ -213,32 +237,38 @@ def list_sessions(
         .where(GameSession.group_id == group_id)
         .order_by(GameSession.played_on.desc(), GameSession.created_at.desc())
     ).all()
+    ids = [s.id for s in sessions]
+    totals = nights.bought_in(db, ids)
+    counts = nights.player_counts(db, ids)
+    results = nights.nets(db, [s.id for s in sessions if s.status == STATUS_CLOSED])
+    names = dict(
+        db.execute(
+            select(GroupMember.user_id, GroupMember.display_name).where(
+                GroupMember.group_id == group_id
+            )
+        )
+        .tuples()
+        .all()
+    )
+
     out: list[SessionSummary] = []
     for s in sessions:
-        player_count = (
-            db.scalar(
-                select(func.count())
-                .select_from(SessionPlayer)
-                .where(SessionPlayer.session_id == s.id)
-            )
-            or 0
-        )
-        total = (
-            db.scalar(
-                select(func.coalesce(func.sum(BuyIn.amount), 0)).where(
-                    BuyIn.session_id == s.id
-                )
-            )
-            or 0
-        )
+        nets = results.get(s.id, {})
+        winner = max(nets, key=nets.get, default=None)
+        if winner and nets[winner] <= 0:  # everyone broke even
+            winner = None
         out.append(
             SessionSummary(
                 id=s.id,
                 title=s.title,
                 played_on=s.played_on,
                 status=s.status,
-                player_count=player_count,
-                total_buy_ins=total,
+                type=s.type,
+                player_count=counts.get(s.id, 0),
+                total_buy_ins=totals.get(s.id, 0),
+                winner_name=names.get(winner),
+                winner_net=nets.get(winner),
+                my_net=nets.get(user.id),
             )
         )
     return out
@@ -296,7 +326,9 @@ def add_buyin(
     session = _get_session(db, session_id)
     _require_open_member(db, session, user.id)
     target = _resolve_target(db, session, user, body.user_id)
-    _ensure_player(db, session_id, target)
+    player = _ensure_player(db, session_id, target)
+    if target != user.id:
+        player.confirmed = False  # someone else changed their numbers
     db.add(BuyIn(session_id=session_id, user_id=target, amount=body.amount))
     db.commit()
     return _session_out(db, session, user.id)
@@ -323,6 +355,8 @@ def delete_buyin(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="This session is no longer open"
         )
+    if buyin.user_id != user.id:
+        _ensure_player(db, session.id, buyin.user_id).confirmed = False
     db.delete(buyin)
     db.commit()
     return _session_out(db, session, user.id)
@@ -340,6 +374,45 @@ def set_cashout(
     target = _resolve_target(db, session, user, body.user_id)
     sp = _ensure_player(db, session_id, target)
     sp.cash_out = body.amount
+    # Your own word is enough. What the host reports for you is yours to confirm.
+    sp.confirmed = target == user.id
+    db.commit()
+    return _session_out(db, session, user.id)
+
+
+@router.put("/sessions/{session_id}/prizes", response_model=SessionOut)
+def set_prizes(
+    session_id: uuid.UUID,
+    body: PrizesSet,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SessionOut:
+    """The end of a tournament: the winners cash out with their prize and everybody else
+    with nothing, so that it counts in the standings like any other night."""
+    session = _get_session(db, session_id)
+    _require_open_member(db, session, user.id)
+    if _group_member(db, session.group_id, user.id).role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the host can give out the prizes"
+        )
+    players = db.scalars(
+        select(SessionPlayer).where(SessionPlayer.session_id == session_id)
+    ).all()
+    prizes = {prize.user_id: prize.amount for prize in body.prizes}
+    if len(prizes) < len(body.prizes) or prizes.keys() - {p.user_id for p in players}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Every prize goes to a different player of this night",
+        )
+    if sum(prizes.values()) != nights.bought_in(db, [session_id]).get(session_id, 0):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The pot has changed. Check the prizes again.",
+        )
+    for player in players:
+        player.cash_out = prizes.get(player.user_id, 0)
+        player.confirmed = player.user_id == user.id
+    session.type = TYPE_TOURNAMENT
     db.commit()
     return _session_out(db, session, user.id)
 
@@ -428,27 +501,18 @@ def close_session(
         )
 
     session.status = STATUS_CLOSED
-    session.closed_at = datetime.now(timezone.utc)
+    session.closed_at = datetime.now(UTC)
+    results = [
+        (sp.user_id, names.get(sp.user_id, "Unknown"), sp.cash_out - buy_by_user[sp.user_id])
+        for sp in players
+        if sp.cash_out is not None
+    ]
+    feed.emit_session_result(db, session, results, total_buy)
     if override and (unreported or difference != 0):
         note = f"[Closed with override by {user.display_name} (off by {difference})]"
         session.notes = f"{session.notes}\n{note}" if session.notes else note
 
-    nets = [
-        (sp.user_id, sp.cash_out - buy_by_user.get(sp.user_id, 0))
-        for sp in players
-        if sp.cash_out is not None
-        and sp.cash_out - buy_by_user.get(sp.user_id, 0) != 0
-    ]
-    for from_user, to_user, amount in simplify_debts(nets):
-        db.add(
-            Settlement(
-                session_id=session.id,
-                from_user=from_user,
-                to_user=to_user,
-                amount=amount,
-                status=STATUS_PENDING,
-            )
-        )
+    settle(db, session)
     db.commit()
     return _session_out(db, session, user.id)
 
@@ -509,7 +573,7 @@ def update_settlement(
             detail="Only the payer, payee, or host can update this payment",
         )
     s.status = body.status
-    s.paid_at = datetime.now(timezone.utc) if body.status == STATUS_PAID else None
+    s.paid_at = datetime.now(UTC) if body.status == STATUS_PAID else None
     db.commit()
     names = {
         m.user_id: m.display_name

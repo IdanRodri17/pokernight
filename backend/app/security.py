@@ -8,7 +8,9 @@ import jwt
 from app.config import settings
 
 JWT_ALGORITHM = "HS256"
-TOKEN_TTL = dt.timedelta(days=7)
+# As long as the web session. A week was too short for a weekly game: the token
+# ran out just before the next one.
+TOKEN_TTL = dt.timedelta(days=30)
 
 
 def _pw_bytes(password: str) -> bytes:
@@ -29,7 +31,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def create_access_token(user_id: uuid.UUID) -> str:
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     payload = {"sub": str(user_id), "iat": now, "exp": now + TOKEN_TTL}
     return jwt.encode(payload, settings.api_jwt_secret, algorithm=JWT_ALGORITHM)
 

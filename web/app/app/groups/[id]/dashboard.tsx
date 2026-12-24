@@ -1,223 +1,248 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 
-import { apiFetch } from "@/lib/api";
-import { FELT_SOFT } from "@/lib/felt";
+import { ICON, PRIMARY } from "@/lib/button";
+import { Chip, ChipColors, EmptySeat } from "@/lib/chip";
+import { countdown, localDate, today } from "@/lib/dates";
+import type { Answer, GameNight } from "@/lib/game-nights";
+import { Icon } from "@/lib/icons";
+import { clothFor } from "@/lib/palette";
+import { fromMySeat } from "@/lib/people";
+import { CrowdChip, PokerTable, SEAT_CHIP, type TableSeat } from "@/lib/poker-table";
+import { ClothScreen } from "@/lib/screen";
+import { MAX_SEATS, fitIn } from "@/lib/seats";
+import { Segments } from "@/lib/segments";
+import { ErrorNote, ScreenState } from "@/lib/states";
+import { useAction, useApi, useApiSend } from "@/lib/use-api";
+import { useUserId } from "@/lib/use-user-id";
 
 import { FeedSection } from "./feed-section";
+import { GameNights } from "./game-nights";
+import { type Group, useGroup } from "./group";
 import { HandsSection } from "./hands-section";
+import { InviteSheet } from "./invite-sheet";
 import { Leaderboard } from "./leaderboard";
-import { SessionsSection } from "./sessions-section";
+import { type NightSummary, SessionsSection } from "./sessions-section";
 
-type Member = {
-  user_id: string;
-  display_name: string;
-  role: string;
-  status: string;
-  is_guest: boolean;
-};
+const TABS = [
+  { key: "standings", label: "Standings" },
+  { key: "nights", label: "Nights" },
+  { key: "hands", label: "Hands" },
+  { key: "activity", label: "Activity" },
+] as const;
 
-type Detail = {
-  id: string;
-  name: string;
-  invite_code: string;
-  currency: string;
-  members: Member[];
-};
+type Tab = (typeof TABS)[number]["key"];
 
 export function GroupDashboard({ groupId }: { groupId: string }) {
-  const { data: session } = useSession();
-  const token = session?.accessToken;
-  const myId = session?.user?.id;
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [renaming, setRenaming] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [guestName, setGuestName] = useState("");
+  const { data: group, error, mutate } = useGroup(groupId);
+  const nights = useApi<NightSummary[]>(`/groups/${groupId}/sessions`);
+  const games = useApi<GameNight[]>(`/groups/${groupId}/game-nights`);
+  const send = useApiSend();
+  const router = useRouter();
+  const myId = useUserId();
+  const { run, busy, error: startError } = useAction();
+  const [inviting, setInviting] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch(`/groups/${groupId}`, token);
-    if (res.ok) {
-      const d: Detail = await res.json();
-      setDetail(d);
-      setRenaming(d.name);
-    } else if (res.status === 404) {
-      setNotFound(true);
-    }
-  }, [token, groupId]);
+  // In the address, so that coming back from a hand shows the hands again.
+  const asked = useSearchParams().get("tab");
+  const tab = TABS.find((t) => t.key === asked)?.key ?? "standings";
+  const show = (next: Tab) => window.history.replaceState(null, "", `?tab=${next}`);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const me = detail?.members.find((m) => m.user_id === myId);
-  const isHost = me?.role === "host";
-
-  async function rename(e: React.FormEvent) {
-    e.preventDefault();
-    if (!renaming.trim() || renaming.trim() === detail?.name) return;
-    const res = await apiFetch(`/groups/${groupId}`, token, {
-      method: "PATCH",
-      body: JSON.stringify({ name: renaming.trim() }),
-    });
-    if (res.ok) load();
-  }
-
-  async function removeMember(uid: string) {
-    const res = await apiFetch(`/groups/${groupId}/members/${uid}`, token, {
-      method: "DELETE",
-    });
-    if (res.ok) load();
-  }
-
-  async function addGuest(e: React.FormEvent) {
-    e.preventDefault();
-    const name = guestName.trim();
-    if (!name) return;
-    const res = await apiFetch(`/groups/${groupId}/members/guest`, token, {
-      method: "POST",
-      body: JSON.stringify({ display_name: name }),
-    });
-    if (res.ok) {
-      setGuestName("");
-      load();
-    }
-  }
-
-  function copyCode() {
-    if (detail) navigator.clipboard?.writeText(detail.invite_code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-
-  if (notFound) {
+  // Both, or the screen would jump when the next game arrives.
+  if (!group || !(games.data || games.error)) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-neutral-400">
-          This group doesn&apos;t exist or you&apos;re not a member.
-        </p>
-        <Link href="/app" className="text-sm text-emerald-400 hover:underline">
-          ← Back to your groups
-        </Link>
-      </main>
+      <ScreenState
+        error={error}
+        missing="This table doesn't exist, or you're not one of its players."
+        back={{ href: "/app", label: "Your tables" }}
+        onRetry={() => mutate()}
+      />
     );
   }
 
-  if (!detail) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
-        <p className="text-sm text-neutral-600">Loading…</p>
-      </main>
-    );
+  const running = nights.data?.find((n) => n.status === "open");
+  const next = games.data?.[0];
+  const nextDay = next && localDate(new Date(next.starts_at));
+
+  function startNight() {
+    run(async () => {
+      if (next && nextDay && nextDay <= today()) {
+        const planned = await send<{ session_id: string }>(
+          "POST",
+          `/game-nights/${next.id}/start`,
+          { played_on: nextDay },
+        );
+        router.push(`/app/sessions/${planned.session_id}`);
+      } else {
+        const night = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {
+          played_on: today(),
+        });
+        router.push(`/app/sessions/${night.id}`);
+      }
+    });
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
-      <Link href="/app" className="text-sm text-neutral-500 hover:text-neutral-300">
-        ← Your groups
-      </Link>
-
-      {isHost ? (
-        <form onSubmit={rename} className="flex gap-2">
-          <input
-            value={renaming}
-            onChange={(e) => setRenaming(e.target.value)}
-            maxLength={80}
-            className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-lg font-bold outline-none focus:border-neutral-600"
+    <ChipColors ids={group.members.map((m) => m.user_id)}>
+      <ClothScreen
+        cloth={clothFor(group.id)}
+        title={group.name}
+        back={{ href: "/app", label: "Your tables" }}
+        action={
+          <Link href={`/app/groups/${groupId}/settings`} aria-label="Table settings" className={ICON}>
+            <Icon name="settings" />
+          </Link>
+        }
+        top={
+          <Table
+            group={group}
+            next={running ? undefined : next}
+            onInvite={() => setInviting(true)}
+          >
+            {running ? (
+              <>
+                <span className="mb-2 flex items-center gap-2 text-sm font-medium">
+                  <span className="size-2 rounded-full bg-up" /> Playing now
+                </span>
+                <Link href={`/app/sessions/${running.id}`} className={`${PRIMARY} w-full px-2!`}>
+                  Open the night
+                </Link>
+              </>
+            ) : (
+              nights.data && (
+                <>
+                  {next && <NextGame game={next} />}
+                  <button
+                    type="button"
+                    onClick={startNight}
+                    disabled={busy}
+                    className={`${PRIMARY} w-full px-2!`}
+                  >
+                    Start a night
+                  </button>
+                </>
+              )
+            )}
+          </Table>
+        }
+      >
+        {startError && <ErrorNote>{startError}</ErrorNote>}
+        {games.data ? (
+          <GameNights
+            groupId={groupId}
+            games={games.data}
+            isHost={group.members.some((m) => m.user_id === myId && m.role === "host")}
+            refresh={() => games.mutate()}
           />
-          <button
-            type="submit"
-            className="rounded-lg border border-neutral-700 px-3 text-sm text-neutral-300 transition hover:bg-neutral-900"
-          >
-            Save
-          </button>
-        </form>
-      ) : (
-        <h1 className="text-2xl font-bold tracking-tight">{detail.name}</h1>
-      )}
-
-      <div className="rounded-xl border border-emerald-900/30 p-4" style={{ background: FELT_SOFT }}>
-        <p className="text-xs text-neutral-500">Invite code · {detail.currency}</p>
-        <div className="mt-1 flex items-center gap-3">
-          <span className="font-mono text-xl tracking-[0.3em] text-emerald-300">
-            {detail.invite_code}
-          </span>
-          <button
-            onClick={copyCode}
-            className="rounded-md border border-neutral-700 px-2 py-1 text-xs text-neutral-300 transition hover:bg-neutral-800"
-          >
-            {copied ? "Copied!" : "Copy"}
-          </button>
-        </div>
-        <p className="mt-1 text-xs text-neutral-600">
-          Share this so friends can join.
-        </p>
-      </div>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold text-neutral-400">
-          Members ({detail.members.length})
-        </h2>
-        <ul className="flex flex-col gap-2">
-          {detail.members.map((m) => (
-            <li
-              key={m.user_id}
-              className="flex items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-3"
-            >
-              <span className="flex items-center gap-2">
-                <span className="font-medium">{m.display_name}</span>
-                {m.role === "host" && (
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
-                    Host
-                  </span>
-                )}
-                {m.is_guest && (
-                  <span className="rounded-full bg-neutral-700/50 px-2 py-0.5 text-[10px] font-semibold uppercase text-neutral-300">
-                    Guest
-                  </span>
-                )}
-              </span>
-              {isHost && m.user_id !== myId && (
-                <button
-                  onClick={() => removeMember(m.user_id)}
-                  className="text-xs text-red-400/80 transition hover:text-red-400"
-                >
-                  Remove
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {isHost && (
-          <form onSubmit={addGuest} className="mt-2 flex gap-2">
-            <input
-              value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              placeholder="Add a guest player (name only)"
-              maxLength={80}
-              className="flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-neutral-600"
-            />
-            <button
-              type="submit"
-              className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-medium text-neutral-200 transition hover:bg-neutral-900"
-            >
-              + Guest
-            </button>
-          </form>
+        ) : (
+          <ErrorNote>{games.error?.message}</ErrorNote>
         )}
-      </section>
+        <Segments label="Show" options={[...TABS]} value={tab} onChange={show} />
+        {tab === "standings" && <Leaderboard groupId={groupId} currency={group.currency} />}
+        {tab === "nights" && <SessionsSection nights={nights} currency={group.currency} />}
+        {tab === "hands" && <HandsSection groupId={groupId} />}
+        {tab === "activity" && <FeedSection groupId={groupId} currency={group.currency} />}
+      </ClothScreen>
+      {inviting && (
+        <InviteSheet group={group} refresh={() => mutate()} onClose={() => setInviting(false)} />
+      )}
+    </ChipColors>
+  );
+}
 
-      <SessionsSection groupId={groupId} currency={detail.currency} />
+/** "Tomorrow, 4 are in". */
+function NextGame({ game }: { game: GameNight }) {
+  const going = game.players.filter((p) => p.answer === "going").length;
+  return (
+    <span className="mb-2 text-sm font-medium">
+      {countdown(new Date(game.starts_at))}
+      {going > 0 && `, ${going} ${going === 1 ? "is" : "are"} in`}
+    </span>
+  );
+}
 
-      <Leaderboard groupId={groupId} currency={detail.currency} />
+/** For screen readers, which can't see the marks on the chips. */
+const SPOKEN: Record<Answer, string> = {
+  going: "coming",
+  maybe: "maybe coming",
+  out: "can't come",
+};
 
-      <HandsSection groupId={groupId} currency={detail.currency} />
+/** Marks a chip with the player's answer. Who can't come has no mark, but fades. */
+function AnswerMark({ answer }: { answer: Answer | null | undefined }) {
+  if (!answer || answer === "out") return null;
+  return (
+    <span
+      aria-hidden
+      className="absolute -right-[1.2cqw] -bottom-[0.8cqw] grid size-[5.4cqw] place-items-center rounded-full bg-ivory text-[3.6cqw] leading-none font-bold text-room shadow-[0_1px_3px_#0008]"
+    >
+      {answer === "going" ? <Icon name="check" className="size-[4cqw] stroke-3" /> : "?"}
+    </span>
+  );
+}
 
-      <FeedSection groupId={groupId} currency={detail.currency} />
-    </main>
+function Table({
+  group,
+  next,
+  onInvite,
+  children,
+}: {
+  group: Group;
+  /** The next game, to show who is in. */
+  next: GameNight | undefined;
+  onInvite: () => void;
+  children: React.ReactNode;
+}) {
+  const myId = useUserId();
+  const people = fromMySeat(group.members, myId);
+  const { seated, standing } = fitIn(people, MAX_SEATS - 1); // one stays free for a friend
+  const answers = new Map(next?.players.map((p) => [p.user_id, p.answer]));
+
+  const seats: TableSeat[] = seated.map((m) => {
+    const answer = answers.get(m.user_id);
+    return {
+      key: m.user_id,
+      chip: (
+        <span className="relative flex">
+          <Chip
+            id={m.user_id}
+            name={m.display_name}
+            size={SEAT_CHIP}
+            className={answer === "out" ? "opacity-45" : ""}
+          />
+          <AnswerMark answer={answer} />
+        </span>
+      ),
+      label: (
+        <bdi className="max-w-full truncate">{m.user_id === myId ? "You" : m.display_name}</bdi>
+      ),
+      action: answer ? `${SPOKEN[answer]}, results` : "results",
+      href: `/app/groups/${group.id}/members/${m.user_id}`,
+    };
+  });
+  if (standing > 0) {
+    seats.push({
+      key: "more",
+      chip: <CrowdChip count={standing} />,
+      label: "More",
+      action: "players",
+      href: `/app/groups/${group.id}/settings`,
+    });
+  }
+  seats.push({
+    key: "invite",
+    chip: <EmptySeat size={SEAT_CHIP} />,
+    label: "Invite",
+    action: "a friend",
+    onClick: onInvite,
+  });
+
+  return (
+    <PokerTable felt={clothFor(group.id).felt} seats={seats}>
+      {children}
+    </PokerTable>
   );
 }

@@ -1,15 +1,17 @@
-# Production web image: build the Next app, then run the standalone server.
+# --- Build the Next app.
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# NEXT_PUBLIC_* is inlined at build time, so the API URL must be passed here.
-ARG NEXT_PUBLIC_API_URL
+# Baked into the browser's code. By default the API shares the web app's domain, so
+# the same image works on any domain.
+ARG NEXT_PUBLIC_API_URL=/backend
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
-FROM node:22-alpine AS run
+# --- Run the standalone server.
+FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -18,5 +20,9 @@ ENV HOSTNAME=0.0.0.0
 COPY --from=build /app/public ./public
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
+# The one folder the server writes to.
+RUN mkdir -p .next/cache && chown 1000 .next/cache
+# The image's "node" user, as a number so Kubernetes can check it isn't root.
+USER 1000
 EXPOSE 3000
 CMD ["node", "server.js"]

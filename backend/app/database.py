@@ -6,7 +6,13 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True, future=True)
+engine = create_engine(
+    settings.database_url,
+    pool_pre_ping=True,
+    future=True,
+    # Without it a request can hang for minutes when the database host is gone.
+    connect_args={"connect_timeout": 5},
+)
 SessionLocal = sessionmaker(
     bind=engine, autoflush=False, autocommit=False, future=True
 )

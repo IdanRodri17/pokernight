@@ -1,6 +1,6 @@
 # PokerNight API — Phase 0 scaffold
 fastapi>=0.115,<0.116
-uvicorn[standard]>=0.30,<0.35
+uvicorn[standard]>=0.31,<0.35
 sqlalchemy>=2.0,<2.1
 alembic>=1.13,<1.15
 psycopg[binary]>=3.2,<4
@@ -12,6 +12,9 @@ bcrypt>=4.1,<5
 pyjwt>=2.9,<3
 email-validator>=2.1,<3
 
+# Metrics (served only when METRICS_PORT is set)
+prometheus-client>=0.21,<1
+
 # HTTP client (calls the PokerVision detection service)
 httpx>=0.27,<0.29
 
@@ -20,3 +23,6 @@ python-multipart>=0.0.9,<1
 
 # Shareable hand-card image rendering (Phase 3, Step 13)
 Pillow>=10.4,<12.2
+
+# Poker hand ranking for showdowns (compiled, no dependencies)
+phevaluator>=0.6,<0.7

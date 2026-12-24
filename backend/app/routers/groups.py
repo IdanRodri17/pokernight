@@ -5,6 +5,8 @@ group edits and member removal are host-only.
 """
 import secrets
 import uuid
+from collections import defaultdict
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -20,16 +22,20 @@ from app.models.group import (
     Group,
     GroupMember,
 )
+from app.models.session import STATUS_CLOSED, STATUS_OPEN, GameSession
 from app.models.user import User
 from app.schemas import (
+    GroupCard,
     GroupCreate,
     GroupDetail,
     GroupJoin,
     GroupMemberOut,
     GroupOut,
+    GroupPlayer,
     GroupUpdate,
     GuestMemberCreate,
 )
+from app.services import nights
 
 router = APIRouter(prefix="/groups", tags=["groups"])
 
@@ -85,9 +91,9 @@ def _group_out(group: Group, role: str | None) -> GroupOut:
 
 def _detail(db: Session, group: Group) -> GroupDetail:
     members = db.scalars(
-        select(GroupMember).where(
-            GroupMember.group_id == group.id, GroupMember.status == STATUS_ACTIVE
-        )
+        select(GroupMember)
+        .where(GroupMember.group_id == group.id, GroupMember.status == STATUS_ACTIVE)
+        .order_by(GroupMember.created_at, GroupMember.id)
     ).all()
     guest_ids = set(
         db.scalars(
@@ -122,7 +128,7 @@ def create_group(
 ) -> GroupOut:
     group = Group(
         name=body.name,
-        currency=body.currency.upper(),
+        currency=(body.currency or user.currency).upper(),
         invite_code=_unique_code(db),
         created_by=user.id,
     )
@@ -172,17 +178,58 @@ def join_group(
     return _group_out(group, ROLE_MEMBER)
 
 
-@router.get("", response_model=list[GroupOut])
+@router.get("", response_model=list[GroupCard])
 def my_groups(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
-) -> list[GroupOut]:
+) -> list[GroupCard]:
     rows = db.execute(
         select(Group, GroupMember.role)
         .join(GroupMember, GroupMember.group_id == Group.id)
         .where(GroupMember.user_id == user.id, GroupMember.status == STATUS_ACTIVE)
         .order_by(Group.created_at.desc())
     ).all()
-    return [_group_out(group, role) for group, role in rows]
+    group_ids = [group.id for group, _ in rows]
+    games = db.scalars(
+        select(GameSession)
+        .where(GameSession.group_id.in_(group_ids))
+        .order_by(GameSession.played_on, GameSession.created_at)
+    ).all()
+    # Two open nights are unusual; the newest one is the one being played.
+    open_nights = {g.group_id: g.id for g in games if g.status == STATUS_OPEN}
+    last_played = {g.group_id: g.played_on for g in games}
+    this_year = {
+        g.id: g.group_id
+        for g in games
+        if g.status == STATUS_CLOSED and g.played_on.year == date.today().year
+    }
+
+    players: dict[uuid.UUID, list[GroupPlayer]] = defaultdict(list)
+    for member in db.scalars(
+        select(GroupMember)
+        .where(GroupMember.group_id.in_(group_ids), GroupMember.status == STATUS_ACTIVE)
+        .order_by(GroupMember.created_at, GroupMember.id)
+    ):
+        players[member.group_id].append(GroupPlayer.model_validate(member))
+
+    my_nets: dict[uuid.UUID, list[int]] = defaultdict(list)
+    for night, nets in nights.nets(db, this_year).items():
+        if user.id in nets:
+            my_nets[this_year[night]].append(nets[user.id])
+
+    def latest_first(row) -> tuple[bool, date]:
+        group, _ = row
+        created = group.created_at.date()
+        return group.id in open_nights, max(created, last_played.get(group.id, created))
+
+    return [
+        GroupCard(
+            **_group_out(group, role).model_dump(),
+            players=players[group.id],
+            my_net_this_year=sum(my_nets[group.id]) if group.id in my_nets else None,
+            open_session_id=open_nights.get(group.id),
+        )
+        for group, role in sorted(rows, key=latest_first, reverse=True)
+    ]
 
 
 @router.get("/{group_id}", response_model=GroupDetail)
@@ -209,6 +256,22 @@ def update_group(
         group.name = body.name
     if body.currency is not None:
         group.currency = body.currency.upper()
+    db.commit()
+    db.refresh(group)
+    return _detail(db, group)
+
+
+@router.post("/{group_id}/invite-code", response_model=GroupDetail)
+def replace_invite_code(
+    group_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GroupDetail:
+    """A fresh code. Links and codes shared before stop working, which is also what
+    keeps a removed member from walking back in."""
+    _require_host(db, group_id, user.id)
+    group = db.get(Group, group_id)
+    group.invite_code = _unique_code(db)
     db.commit()
     db.refresh(group)
     return _detail(db, group)
