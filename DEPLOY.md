@@ -106,6 +106,8 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 # Database
 docker compose --env-file .env.prod -f docker-compose.prod.yml exec postgres \
   pg_dump -U pokernight pokernight > backup-$(date +%F).sql
+# People who delete their account are promised that backups forget them after 30 days.
+find . -maxdepth 1 -name 'backup-*.sql' -mtime +30 -delete
 # Hand-card images live in the `pokernight-prod_media` Docker volume.
 ```
 
@@ -134,6 +136,9 @@ thin shell around it. **Classify the app as utility/social, not gambling** — i
 tracks and settles home games; there is no real-money wagering in the app.
 
 Privacy policy URL (both stores require one): `https://<web-domain>/privacy`.
+Account deletion URL (Google Play asks for it under Data safety):
+`https://<web-domain>/delete-account`. Both pages name `SUPPORT_EMAIL` from
+`web/lib/contact.ts`: make it an address that you read.
 
 ### No-store install (works today, free)
 

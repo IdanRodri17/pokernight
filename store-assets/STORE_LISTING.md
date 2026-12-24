@@ -2,7 +2,8 @@
 
 Ready-to-paste copy for Google Play and the App Store. Character limits noted.
 Assets in this folder: `feature-graphic-1024x500.png` (Play), `icon-1024.png`
-(both stores). Privacy policy URL: `https://<web-domain>/privacy`.
+(both stores). Privacy policy URL: `https://<web-domain>/privacy`. Account deletion URL
+(Play, under Data safety): `https://<web-domain>/delete-account`.
 
 > Positioning: a **tracker / settle-up companion** for friendly home games —
 > **not** real-money gambling. Keep it out of casino/gambling categories so it
