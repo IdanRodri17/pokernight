@@ -99,22 +99,46 @@ def test_edit_personal_hand_location(client):
     assert client.get(f"/hands/{hid}", headers=_auth(tok)).json()["location"] == "The garage"
 
 
-def test_edit_invalidates_cached_card_image(client, tmp_path):
-    app.dependency_overrides[get_media_storage] = lambda: LocalMediaStorage(str(tmp_path))
+def test_an_edited_hand_gets_a_new_picture_on_every_replica(client, tmp_path):
+    def use_replica(name):
+        """Each copy of the API keeps the pictures it drew on its own disk."""
+        app.dependency_overrides[get_media_storage] = lambda: LocalMediaStorage(
+            str(tmp_path / name)
+        )
+
+    def picture():
+        r = client.get(f"/hands/{hid}/card-image", headers=_auth(tok))
+        assert r.status_code == 200 and r.content[:8] == PNG_MAGIC
+        return r.content
+
     try:
         tok = _signup(client, "he6@x.com")
         gid = _group(client, tok)
         hid = client.post(f"/groups/{gid}/hands", json=HAND, headers=_auth(tok)).json()["id"]
-        assert client.get(f"/hands/{hid}/card-image", headers=_auth(tok)).status_code == 200
-        cached = tmp_path / "hands" / f"{hid}-ILS.png"
-        assert cached.is_file()
-        # editing drops the stale cached PNG...
-        assert client.patch(f"/hands/{hid}", json={**HAND, "pot": 1}, headers=_auth(tok)).status_code == 200
-        assert not cached.is_file()
-        # ...and the next request re-renders it
+        use_replica("a")
+        old = picture()
+        assert picture() == old
+        assert len(list(tmp_path.glob("a/hands/*"))) == 1
+
+        use_replica("b")
+        edited = client.patch(f"/hands/{hid}", json={**HAND, "pot": 100}, headers=_auth(tok))
+        assert edited.status_code == 200
+        assert picture() != old
+        use_replica("a")
+        assert picture() != old
+    finally:
+        app.dependency_overrides.pop(get_media_storage, None)
+
+
+def test_a_picture_that_cannot_be_kept_is_still_shown(client, tmp_path):
+    (tmp_path / "hands").write_text("a file where the folder should be")
+    app.dependency_overrides[get_media_storage] = lambda: LocalMediaStorage(str(tmp_path))
+    try:
+        tok = _signup(client, "he8@x.com")
+        gid = _group(client, tok)
+        hid = client.post(f"/groups/{gid}/hands", json=HAND, headers=_auth(tok)).json()["id"]
         r = client.get(f"/hands/{hid}/card-image", headers=_auth(tok))
         assert r.status_code == 200 and r.content[:8] == PNG_MAGIC
-        assert cached.is_file()
     finally:
         app.dependency_overrides.pop(get_media_storage, None)
 

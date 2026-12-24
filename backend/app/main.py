@@ -1,13 +1,13 @@
-"""PokerNight API — application entrypoint.
+"""PokerNight API — application entrypoint."""
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-Phase 0 is just the running shell: a /health check wired to Postgres and strict
-CORS. Features (auth, groups, sessions, ...) arrive in later phases per
-PokerNight_build_spec.md.
-"""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import start_http_server
 
 from app.config import settings
+from app.observability import RequestLog, configure_logging
 from app.routers import (
     auth,
     feed,
@@ -20,8 +20,22 @@ from app.routers import (
     sessions,
 )
 
-app = FastAPI(title="PokerNight API", version="0.1.0")
+configure_logging(as_json=not settings.is_dev)
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if settings.metrics_port:
+        start_http_server(settings.metrics_port)
+    yield
+
+
+app = FastAPI(
+    title="PokerNight API", version="0.1.0", root_path=settings.root_path, lifespan=lifespan
+)
+
+# The last one added runs first: errors get CORS headers too, or browsers hide them.
+app.add_middleware(RequestLog)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,

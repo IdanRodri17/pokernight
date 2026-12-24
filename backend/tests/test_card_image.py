@@ -95,7 +95,7 @@ def test_card_image_endpoint_returns_png(client, tmp_path):
         assert r.headers["content-type"] == "image/png"
         assert r.content[:8] == PNG_MAGIC
         # cached under a currency-scoped key; second request serves the blob
-        assert (tmp_path / "hands" / f"{hand['id']}-{hand['currency']}.png").is_file()
+        assert len(list(tmp_path.glob(f"hands/{hand['id']}-*-{hand['currency']}.png"))) == 1
         assert client.get(f"/hands/{hand['id']}/card-image", headers=_auth(tok)).status_code == 200
     finally:
         app.dependency_overrides.pop(get_media_storage, None)
