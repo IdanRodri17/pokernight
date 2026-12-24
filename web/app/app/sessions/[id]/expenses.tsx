@@ -16,7 +16,7 @@ import { useUserId } from "@/lib/use-user-id";
 import { ExpenseSheet } from "./expense-sheet";
 import { LIVE_REFRESH_MS, type Night } from "./night";
 
-type Expense = {
+export type Expense = {
   id: string;
   description: string;
   amount: number;

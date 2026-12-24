@@ -25,8 +25,9 @@ export default function PrivacyPage() {
             <b>Your account.</b> Your email, your name, and your password as a secure hash.
           </p>
           <p>
-            <b>What you put in.</b> Tables, nights with their buy-ins and results, the hands you
-            log, your bankroll, and any notes you add.
+            <b>What you put in.</b> Tables, planned games and who comes, nights with their buy-ins,
+            costs and results, the hands you log, your comments, your bankroll, and any notes you
+            add.
           </p>
           <p>
             <b>Photos of hands.</b>{" "}
@@ -45,8 +46,13 @@ export default function PrivacyPage() {
 
         <Section title="Who can see it">
           <p>
-            What happens at a table, the players of that table can see: names, buy-ins, results and
-            the hands saved there. Your email, your bankroll and your own hands are only for you.
+            What happens at a table, the players of that table can see: names, answers, buy-ins,
+            costs, results, comments and the hands saved there. Your email, your bankroll and your
+            own hands are only for you.
+          </p>
+          <p>
+            Whoever has the invite link of a table sees its name, who hosts it and how many play
+            there. The host can replace the link at any time.
           </p>
         </Section>
 

@@ -13,6 +13,7 @@ import { ErrorNote, Loading } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
 
+import type { Expense } from "./expenses";
 import type { Night } from "./night";
 
 type Payment = {
@@ -33,6 +34,7 @@ export function Payments({ night, incomplete }: { night: Night; incomplete: bool
     error: loadError,
     mutate,
   } = useApi<Payment[]>(`/sessions/${night.id}/settlements`);
+  const { data: costs } = useApi<Expense[]>(`/sessions/${night.id}/expenses`);
   const send = useApiSend();
   const { run, busy, error } = useAction();
   const [paying, setPaying] = useState<Payment | null>(null);
@@ -140,8 +142,9 @@ export function Payments({ night, incomplete }: { night: Night; incomplete: bool
           );
         })}
       </ul>
-      {night.players.some((p) => p.net !== null) && (
-        <Send summary={nightSummary(night, payments)} path={`/app/sessions/${night.id}`} />
+      {/* Without the costs, the results and the payments wouldn't seem to match. */}
+      {costs && night.players.some((p) => p.net !== null) && (
+        <Send summary={nightSummary(night, payments, costs)} path={`/app/sessions/${night.id}`} />
       )}
 
       {paying && (

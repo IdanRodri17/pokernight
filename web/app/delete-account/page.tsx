@@ -36,15 +36,15 @@ export default function DeleteAccountPage() {
         <Section title="What is deleted">
           <p>
             Your email, your name and your password. The games you added yourself, the hands in your
-            own folder and their pictures. Tables where nobody else has an account, with everything
-            in them.
+            own folder and their pictures. Your comments, your reactions and your answers to planned
+            games. Tables where nobody else has an account, with everything in them.
           </p>
         </Section>
 
         <Section title="What stays">
           <p>
-            Nights you played with others, and hands you saved at their tables. They are part of
-            their results too. Your name there becomes “Deleted player”.
+            Nights you played with others, what you paid for there, and hands you saved at their
+            tables. They are part of their results too. Your name there becomes “Deleted player”.
           </p>
           <p>Backups can hold a copy for up to 30 days. After that it&apos;s gone there too.</p>
         </Section>

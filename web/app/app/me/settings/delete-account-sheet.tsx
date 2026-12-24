@@ -31,8 +31,8 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
       <form onSubmit={remove} className="flex flex-col gap-5">
         <ul className="flex list-disc flex-col gap-2 pl-5 text-muted marker:text-faint">
           <li>
-            Your login, your own games and your own hands are deleted at once. Nobody can bring them
-            back.
+            Your login, your own games and hands, your comments and your answers to planned games
+            are deleted at once. Nobody can bring them back.
           </li>
           <li>
             Nights with others stay, because they are part of their results too. Your name there

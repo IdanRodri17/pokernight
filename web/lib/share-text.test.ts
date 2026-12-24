@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { nightSummary, reminder, whatsappUrl } from "./share-text";
 
 const NIGHT = {
+  type: "cash",
   title: "Last game of the year",
   group_name: "Thursday Night",
   played_on: "2026-12-24",
@@ -38,6 +39,30 @@ describe("nightSummary", () => {
         "דניאל pays Idan ₪30",
       ].join("\n"),
     );
+  });
+
+  it("says what else is in the payments", () => {
+    const costs = [
+      { description: "Pizza", amount: 18000, paid_by: { display_name: "Dana" } },
+      { description: "בירות", amount: 4000, paid_by: { display_name: "דניאל" } },
+    ];
+    const text = nightSummary(NIGHT, PAYMENTS, costs);
+    expect(visible(text)).toContain(
+      [
+        "Shared costs",
+        "Pizza ₪180, paid by Dana",
+        "בירות ₪40, paid by דניאל",
+        "",
+        "Who pays whom, costs included",
+        "Dana pays Idan",
+      ].join("\n"),
+    );
+    expect(text).toContain("\u200eבירות\u200e ₪40, paid by דניאל\u200e");
+  });
+
+  it("calls a tournament a tournament", () => {
+    const text = visible(nightSummary({ ...NIGHT, type: "tournament" }, PAYMENTS));
+    expect(text).toContain("Tournament results\nIdan +₪90");
   });
 
   it("keeps every line and every name left to right", () => {

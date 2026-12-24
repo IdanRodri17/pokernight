@@ -2,7 +2,9 @@ import { weekday } from "@/lib/day";
 import { formatMinor, netLabel } from "@/lib/money";
 
 type Payment = { from_name: string; to_name: string; amount: number; status: string };
+type Cost = { description: string; amount: number; paid_by: { display_name: string } };
 type Night = {
+  type: string;
   title: string | null;
   group_name: string;
   played_on: string;
@@ -19,12 +21,18 @@ const LTR = "\u200e";
 const line = (text: string) => LTR + text;
 const name = (text: string) => text + LTR;
 
-/** The night as a chat message: results, and who pays whom. */
-export function nightSummary(night: Night, payments: Payment[]): string {
+/** The night as a chat message: results, what else it cost, and who pays whom. */
+export function nightSummary(night: Night, payments: Payment[], costs: Cost[] = []): string {
   const results = night.players
     .filter((p) => p.net !== null)
     .sort((a, b) => b.net! - a.net!)
     .map((p) => line(`${name(p.display_name)} ${netLabel(p.net!, night.currency)}`));
+  const shared = costs.map((c) =>
+    line(
+      `${name(c.description)} ${formatMinor(c.amount, night.currency)}, ` +
+        `paid by ${name(c.paid_by.display_name)}`,
+    ),
+  );
   const owed = payments.map((p) =>
     line(
       `${name(p.from_name)} pays ${name(p.to_name)} ${formatMinor(p.amount, night.currency)}` +
@@ -34,9 +42,12 @@ export function nightSummary(night: Night, payments: Payment[]): string {
   return [
     line(`🃏 ${name(night.title || night.group_name)}, ${weekday(night.played_on)}`),
     "",
-    line("Poker results"),
+    line(night.type === "tournament" ? "Tournament results" : "Poker results"),
     ...results,
-    ...(owed.length ? ["", line("Who pays whom"), ...owed] : []),
+    ...(shared.length ? ["", line("Shared costs"), ...shared] : []),
+    ...(owed.length
+      ? ["", line(shared.length ? "Who pays whom, costs included" : "Who pays whom"), ...owed]
+      : []),
   ].join("\n");
 }
 

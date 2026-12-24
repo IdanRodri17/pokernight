@@ -52,6 +52,11 @@ test("the pizza joins the poker in who pays whom", async ({ page }) => {
   await page.getByRole("button", { name: "Split ₪20" }).click();
   await expect(page.getByText("You paid for Dana")).toBeVisible();
   await expect(payment).toContainText("₪35");
+  // The message for the group chat says why the payments differ from the results.
+  await expect(page.getByRole("link", { name: "Send on WhatsApp" })).toHaveAttribute(
+    "href",
+    /Pizza.*paid%20by%20Dana.*Drinks.*paid%20by%20Idan/,
+  );
 
   // After a payment was made, nothing moves until it is undone.
   await payment.getByRole("button", { name: "Mark paid" }).click();
