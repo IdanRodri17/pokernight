@@ -37,7 +37,7 @@ from app.schemas import (
     HandUpdate,
     PersonalHandCreate,
 )
-from app.services import card_image, detection, evaluator, feed
+from app.services import card_image, detection, evaluator, feed, palette
 from app.services.storage import MediaStorage, get_media_storage
 
 router = APIRouter(tags=["hands"])
@@ -62,6 +62,17 @@ def _can_view_hand(db: Session, hand: Hand, user_id: uuid.UUID) -> bool:
     if hand.logged_by == user_id and hand.saved_to_personal:
         return True
     return _member(db, hand.group_id, user_id) is not None
+
+
+def _who_sits_there(db: Session, group_id: uuid.UUID) -> list[uuid.UUID]:
+    """In the order they joined, which decides the colors of their chips."""
+    return list(
+        db.scalars(
+            select(GroupMember.user_id)
+            .where(GroupMember.group_id == group_id, GroupMember.status == STATUS_ACTIVE)
+            .order_by(GroupMember.created_at, GroupMember.id)
+        )
+    )
 
 
 def _currency_for(db: Session, hand: Hand) -> str:
@@ -484,20 +495,18 @@ def hand_card_image(
         players = db.scalars(
             select(HandPlayer).where(HandPlayer.hand_id == hand.id).order_by(HandPlayer.position)
         ).all()
+        table = db.get(Group, hand.group_id) if hand.group_id else None
         png = card_image.render_hand(
             hand.board,
             [
-                {
-                    "name": p.name,
-                    "hole_cards": p.hole_cards,
-                    "won": p.won,
-                    "hand_description": p.hand_description,
-                }
+                card_image.Seat(p.name, p.hole_cards, p.won, p.hand_description, p.user_id)
                 for p in players
             ],
-            hand.winning_hand,
             hand.pot,
             currency,
+            cloth=palette.cloth_for(table.id if table else "personal"),
+            looks=palette.chip_looks(_who_sits_there(db, table.id)) if table else {},
+            place=table.name if table else hand.location,
         )
         storage.save(key, png, "image/png")
     return Response(content=png, media_type="image/png")
