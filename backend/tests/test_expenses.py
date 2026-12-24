@@ -131,8 +131,8 @@ def test_an_expense_can_be_shared_by_some(night):
     night.result("Dana", 10000, 10000)
     night.spend(8000, paid_by="Omer", split=["Dana", "Moshe"], what="Whisky")
     listed = night.expenses()[0]
-    assert listed["paid_by_name"] == "Omer"  # he wasn't even playing
-    assert listed["split_names"] == ["Dana", "Moshe"]
+    assert listed["paid_by"]["display_name"] == "Omer"  # who wasn't even playing
+    assert [p["display_name"] for p in listed["split_between"]] == ["Dana", "Moshe"]
     night.close()
     assert night.ends_up_with() == {"Omer": 8000, "Dana": -4000, "Moshe": -4000}
 

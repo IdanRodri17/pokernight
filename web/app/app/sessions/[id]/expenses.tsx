@@ -7,6 +7,7 @@ import { DANGER } from "@/lib/button";
 import { Chip, EmptySeat } from "@/lib/chip";
 import { formatMinor } from "@/lib/money";
 import { Name } from "@/lib/name";
+import type { Person } from "@/lib/people";
 import { Sheet } from "@/lib/sheet";
 import { ErrorNote } from "@/lib/states";
 import { useAction, useApi, useApiSend } from "@/lib/use-api";
@@ -19,9 +20,8 @@ type Expense = {
   id: string;
   description: string;
   amount: number;
-  paid_by: string;
-  paid_by_name: string;
-  split_names: string[] | null; // null: everyone who plays
+  paid_by: Person;
+  split_between: Person[] | null; // null: everyone who plays
   can_remove: boolean;
 };
 
@@ -66,7 +66,7 @@ export function Expenses({ night }: { night: Night }) {
         {expenses.map((e) => (
           <li key={e.id}>
             <button type="button" onClick={() => setSheet(e)} className={ROW}>
-              <Chip id={e.paid_by} name={e.paid_by_name} />
+              <Chip id={e.paid_by.user_id} name={e.paid_by.display_name} />
               <span className="min-w-0 flex-1">
                 <Name className="font-medium">{e.description}</Name>
                 <span className="block text-sm break-words text-muted">
@@ -107,16 +107,16 @@ export function Expenses({ night }: { night: Night }) {
 /** "Dana paid, ₪45 each", or "You paid, ₪10 each for Dana and Omer". */
 function Shares({ expense, night }: { expense: Expense; night: Night }) {
   const myId = useUserId();
-  const names = expense.split_names;
-  const people = names?.length ?? night.players.length;
+  const { paid_by: payer, split_between: some } = expense;
+  const count = some?.length ?? night.players.length;
   return (
     <>
-      <bdi>{expense.paid_by === myId ? "You" : expense.paid_by_name}</bdi> paid
-      {people > 1 && `, ${formatMinor(Math.round(expense.amount / people), night.currency)} each`}
-      {names?.map((name, i) => (
-        <span key={i}>
-          {i === 0 ? " for " : i === names.length - 1 ? " and " : ", "}
-          <bdi>{name}</bdi>
+      <bdi>{payer.user_id === myId ? "You" : payer.display_name}</bdi> paid
+      {count > 1 && `, ${formatMinor(Math.round(expense.amount / count), night.currency)} each`}
+      {some?.map((person, i) => (
+        <span key={person.user_id}>
+          {i === 0 ? " for " : i === count - 1 ? " and " : ", "}
+          <bdi>{person.user_id === myId ? "you" : person.display_name}</bdi>
         </span>
       ))}
     </>

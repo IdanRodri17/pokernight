@@ -228,9 +228,8 @@ class ExpenseOut(BaseModel):
     id: uuid.UUID
     description: str
     amount: int
-    paid_by: uuid.UUID
-    paid_by_name: str
-    split_names: list[str] | None  # None: everyone who plays
+    paid_by: GroupPlayer
+    split_between: list[GroupPlayer] | None  # None: everyone who plays
     can_remove: bool
 
 

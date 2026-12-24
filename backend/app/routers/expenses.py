@@ -12,7 +12,7 @@ from app.models.group import ROLE_HOST, STATUS_ACTIVE, GroupMember
 from app.models.session import STATUS_OPEN, GameSession
 from app.models.settlement import STATUS_PAID, Settlement
 from app.models.user import User
-from app.schemas import ExpenseCreate, ExpenseOut
+from app.schemas import ExpenseCreate, ExpenseOut, GroupPlayer
 from app.services.settle_up import settle
 
 router = APIRouter(tags=["expenses"])
@@ -78,22 +78,21 @@ def _can_remove(expense: Expense, session: GameSession, member: GroupMember) -> 
 def _out(
     db: Session, expenses: list[Expense], session: GameSession, member: GroupMember
 ) -> list[ExpenseOut]:
-    names = {
-        str(user_id): name
-        for user_id, name in db.execute(
-            select(GroupMember.user_id, GroupMember.display_name).where(
-                GroupMember.group_id == session.group_id
-            )
-        )
-    }
+    in_group = select(GroupMember.user_id, GroupMember.display_name).where(
+        GroupMember.group_id == session.group_id
+    )
+    names = dict(db.execute(in_group).tuples().all())
+
+    def player(user_id: uuid.UUID) -> GroupPlayer:
+        return GroupPlayer(user_id=user_id, display_name=names.get(user_id, "Unknown"))
+
     return [
         ExpenseOut(
             id=e.id,
             description=e.description,
             amount=e.amount,
-            paid_by=e.paid_by,
-            paid_by_name=names.get(str(e.paid_by), "Unknown"),
-            split_names=e.split_between and [names.get(p, "Unknown") for p in e.split_between],
+            paid_by=player(e.paid_by),
+            split_between=e.split_between and [player(uuid.UUID(p)) for p in e.split_between],
             can_remove=_can_remove(e, session, member),
         )
         for e in expenses
