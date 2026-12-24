@@ -1,7 +1,8 @@
 """Application configuration, loaded from environment variables.
 
 All settings come from the environment (or a local .env file). In Docker the
-values are injected by docker-compose; for local dev, copy .env.example to .env.
+values are injected by docker-compose; for local dev, copy .env.example to
+backend/.env.
 """
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
