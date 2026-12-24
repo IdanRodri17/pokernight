@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
+import { Article, Section } from "@/lib/article";
 import { LINK } from "@/lib/button";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { Screen } from "@/lib/screen";
 
 export const metadata: Metadata = { title: "Privacy" };
@@ -8,13 +11,13 @@ export const metadata: Metadata = { title: "Privacy" };
 export default function PrivacyPage() {
   return (
     <Screen title="Privacy" back={{ href: "/", label: "PokerNight" }}>
-      <article className="flex flex-col gap-7 px-2 pb-6 text-[17px] leading-relaxed text-ivory/90">
+      <Article>
         <div>
           <p>
             PokerNight is a companion app for home poker games: track buy-ins, settle up, keep a
             bankroll and save hands. This is what we collect, and why.
           </p>
-          <p className="mt-2 text-[15px] text-muted">Last updated 20 June 2026</p>
+          <p className="mt-2 text-[15px] text-muted">Last updated 24 December 2026</p>
         </div>
 
         <Section title="What we collect">
@@ -26,8 +29,10 @@ export default function PrivacyPage() {
             log, your bankroll, and any notes you add.
           </p>
           <p>
-            <b>Photos of hands.</b> The photo goes to our card-reading service, which reads the
-            cards. We don&apos;t keep the photo, only the cards and the result you choose to save.
+            <b>Photos of hands.</b>{" "}
+            {/* Written out: before text with an &apos; the compiler drops an ordinary space. */}
+            The photo goes to our card-reading service, which reads the cards. We don&apos;t keep
+            the photo, only the cards and the result you choose to save.
           </p>
         </Section>
 
@@ -38,44 +43,42 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section title="Who can see it">
+          <p>
+            What happens at a table, the players of that table can see: names, buy-ins, results and
+            the hands saved there. Your email, your bankroll and your own hands are only for you.
+          </p>
+        </Section>
+
         <Section title="Where it is kept">
           <p>
-            Your data is stored in our database, passwords are hashed, and everything is served over
-            HTTPS. The app is hosted on Render. Cards are read by an external service
-            (PokerVision), which uses the photo for nothing else.
+            In our own database, on a server at a hosting company. Everything travels over HTTPS.
+            Cards are read by an external service (PokerVision), which uses the photo for nothing
+            else.
           </p>
         </Section>
 
         <Section title="Your choices">
           <p>
-            You can change or delete your hands, nights and bankroll entries at any time in the app.
-            To delete your account and the data that belongs to it, contact us.
+            In the app, under You, you can download everything we know about you, and delete your
+            account. You can also{" "}
+            <Link href="/delete-account" className={LINK}>
+              read what happens when you delete it
+            </Link>
+            .
           </p>
         </Section>
 
         <Section title="Contact">
           <p>
-            Questions, or an account to delete:{" "}
-            <a href="mailto:support@pokernight.app" className={LINK}>
-              support@pokernight.app
+            Questions? Write to{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={LINK}>
+              {SUPPORT_EMAIL}
             </a>
+            .
           </p>
         </Section>
-
-        <p className="text-sm text-muted">
-          This is a plain-language summary, not legal advice. If your use grows, consider a
-          lawyer-reviewed policy.
-        </p>
-      </article>
+      </Article>
     </Screen>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-2 text-xl font-bold tracking-tight text-ivory">{title}</h2>
-      <div className="flex flex-col gap-3 [&_b]:font-semibold [&_b]:text-ivory">{children}</div>
-    </section>
   );
 }

@@ -99,7 +99,12 @@ def _resolve_target(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the host can report for another player",
         )
-    if _group_member(db, session.group_id, target_user_id) is None:
+    if _group_member(db, session.group_id, target_user_id) is None and not db.scalar(
+        # Somebody who left the table in the middle of a night still has chips there.
+        select(SessionPlayer.id).where(
+            SessionPlayer.session_id == session.id, SessionPlayer.user_id == target_user_id
+        )
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="That player isn't in this group",

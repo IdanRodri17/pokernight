@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers import (
+    account,
     auth,
     expenses,
     feed,
@@ -38,6 +39,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(account.router)
 app.include_router(public.router)
 app.include_router(invites.router)
 app.include_router(groups.router)

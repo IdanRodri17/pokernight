@@ -13,7 +13,10 @@ import { Name } from "@/lib/name";
 import { Screen } from "@/lib/screen";
 import { ErrorNote, Loading } from "@/lib/states";
 import { useAction, useApiSend } from "@/lib/use-api";
+import { useDownload } from "@/lib/use-download";
 import { type Me, useMe } from "@/lib/use-me";
+
+import { DeleteAccountSheet } from "./delete-account-sheet";
 
 export function Settings() {
   const { data: me, error, mutate } = useMe();
@@ -47,24 +50,62 @@ export function Settings() {
         </>
       )}
 
-      <div className="flex flex-col gap-3 border-t border-white/10 pt-6">
-        {signOut.error && <ErrorNote>{signOut.error}</ErrorNote>}
-        <button
-          type="button"
-          onClick={() => signOut.run(() => leave("/login"))}
-          disabled={signOut.busy}
-          className={SECONDARY}
-        >
-          Sign out
-        </button>
-        <Link
-          href="/privacy"
-          className="self-center px-3 py-2 text-sm text-muted underline underline-offset-4 hover:text-ivory"
-        >
-          What we store about you
-        </Link>
-      </div>
+      <YourData />
+
+      {signOut.error && <ErrorNote>{signOut.error}</ErrorNote>}
+      <button
+        type="button"
+        onClick={() => signOut.run(() => leave("/login"))}
+        disabled={signOut.busy}
+        className={SECONDARY}
+      >
+        Sign out
+      </button>
     </Screen>
+  );
+}
+
+function YourData() {
+  const download = useDownload();
+  const { run, busy, error } = useAction();
+  const [deleting, setDeleting] = useState(false);
+  const row = "flex min-h-14 w-full items-center gap-3 px-4 text-left transition hover:bg-raised";
+
+  return (
+    <section>
+      <h2 className="mb-2 px-1 font-semibold">Your data</h2>
+      <ul className="divide-y divide-white/8 overflow-hidden rounded-3xl bg-panel">
+        <li>
+          <Link href="/privacy" className={row}>
+            <span className="flex-1">What we store about you</span>
+            <Icon name="next" size={18} className="text-faint" />
+          </Link>
+        </li>
+        <li>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run(() => download("/me/export", "my-pokernight-data.json"))}
+            className={row}
+          >
+            <span className="flex-1">Download all of it</span>
+            <Icon name="download" size={18} className="text-faint" />
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setDeleting(true)} className={row}>
+            <span className="flex-1">Delete my account</span>
+            <Icon name="trash" size={18} className="text-faint" />
+          </button>
+        </li>
+      </ul>
+      {error && (
+        <div className="mt-3">
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
+      {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} />}
+    </section>
   );
 }
 

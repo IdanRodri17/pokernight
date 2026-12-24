@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSession } from "next-auth/react";
 import { useState } from "react";
 
-import { apiFetch } from "@/lib/api";
 import { QUIET, SECONDARY, SMALL } from "@/lib/button";
 import { shortDay } from "@/lib/day";
 import { Icon } from "@/lib/icons";
@@ -19,6 +17,7 @@ import { Segments } from "@/lib/segments";
 import { Empty, ErrorNote, Loading } from "@/lib/states";
 import { Tile, Tiles } from "@/lib/tile";
 import { useAction, useApi } from "@/lib/use-api";
+import { useDownload } from "@/lib/use-download";
 
 import { RecapCard } from "../recap/recap-card";
 import { BankrollGraph } from "./bankroll-graph";
@@ -173,22 +172,10 @@ function Places({ places, currency }: { places: Place[]; currency: string }) {
 }
 
 function Games({ games, currency, query }: { games: Game[]; currency: string; query: string }) {
-  const { data: session } = useSession();
+  const download = useDownload();
   const { run, busy, error } = useAction();
   const [all, setAll] = useState(false);
   const shown = all ? games : games.slice(0, SHORT_LIST);
-
-  // The file needs the login token, so it can't be a plain link.
-  async function download() {
-    const res = await apiFetch(`/me/bankroll/export.csv?${query}`, session?.accessToken);
-    if (!res.ok) throw new Error("Couldn't get the file. Try again.");
-    const url = URL.createObjectURL(await res.blob());
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `pokernight-${currency}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
 
   return (
     <section>
@@ -197,7 +184,9 @@ function Games({ games, currency, query }: { games: Game[]; currency: string; qu
         <button
           type="button"
           disabled={busy}
-          onClick={() => run(download)}
+          onClick={() =>
+            run(() => download(`/me/bankroll/export.csv?${query}`, `pokernight-${currency}.csv`))
+          }
           aria-label="Download as a spreadsheet"
           className={`${QUIET} -mr-3`}
         >
