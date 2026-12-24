@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { callApi, createGroup, signUp } from "./helpers";
+import { callApi, createGroup, signUp, startNight } from "./helpers";
 
 // Run where it is midday right now, so that this evening is always still to come.
 const offset = 12 - new Date().getUTCHours();
@@ -14,7 +14,7 @@ const tonight = (page: Page) =>
   });
 
 async function plan(page: Page, when: string, where: string) {
-  await page.getByRole("button", { name: /Plan the next game/ }).click();
+  await page.getByRole("button", { name: "Plan the next game" }).click();
   await page.getByLabel("When").fill(when);
   await page.getByLabel("Where").fill(where);
   await page.getByRole("button", { name: "Plan it" }).click();
@@ -23,39 +23,46 @@ async function plan(page: Page, when: string, where: string) {
 test("plan a game, see who is in, and start it on the evening", async ({ page, browser }) => {
   await signUp(page, "Idan");
   await createGroup(page, "Thursday Night");
-  const code = await page.getByText(/^[A-Z0-9]{6}$/).innerText();
-  await page.getByPlaceholder("Add a guest player (name only)").fill("Moshe");
-  await page.getByRole("button", { name: "+ Guest" }).click();
+  const table = page.url().split("/").pop();
+  const { invite_code } = await callApi<{ invite_code: string }>(page, "GET", `/groups/${table}`);
+  await callApi(page, "POST", `/groups/${table}/members/guest`, { display_name: "Moshe" });
   await plan(page, await tonight(page), "Dana's place");
 
   const card = page.getByRole("article");
   await expect(card).toContainText("Tonight");
-  await expect(card).toContainText("In (1)Idan");
-  await expect(card).toContainText("No answer (1)Moshe");
+  await expect(card).toContainText("1 in, 1 hasn't answered");
+  await expect(card.getByRole("button", { name: "I'm in" })).toHaveAttribute("aria-pressed", "true");
 
   // A friend answers on their own phone, and changes their mind.
   const friend = await (await browser.newContext()).newPage();
   await signUp(friend, "Dana");
-  const group = await callApi<{ id: string }>(friend, "POST", "/groups/join", {
-    invite_code: code,
-  });
-  await friend.goto(`/app/groups/${group.id}`);
+  await callApi(friend, "POST", "/groups/join", { invite_code });
+  await friend.goto(`/app/groups/${table}`);
   await friend.getByRole("button", { name: "Can't" }).click();
-  await expect(friend.getByRole("article")).toContainText("Can't (1)Dana");
+  await expect(friend.getByRole("link", { name: /You.*can't come/ })).toBeVisible();
   await friend.getByRole("button", { name: "I'm in" }).click();
-  await expect(friend.getByRole("article")).toContainText("In (2)Idan, Dana");
-  await expect(friend.getByRole("button", { name: "Cancel game" })).toBeHidden();
+  await expect(friend.getByRole("article")).toContainText("2 in, 1 hasn't answered");
+  await expect(friend.getByText("Tonight, 2 are in")).toBeVisible();
+  await friend.getByRole("button", { name: /2 in, 1 hasn't answered/ }).click();
+  await expect(friend.getByRole("dialog").getByRole("listitem")).toHaveText([
+    /You.*In/,
+    /Idan.*In/,
+    /Moshe.*No answer/,
+  ]);
+  await expect(friend.getByRole("button", { name: "Cancel this game" })).toBeHidden();
 
   // The host answers for the guest, who has no phone in this.
-  await page.getByRole("button", { name: "Answer for a guest" }).click();
-  await page.getByRole("button", { name: "Maybe" }).last().click();
-  await expect(card).toContainText("In (2)Idan, Dana");
-  await expect(card).toContainText("Maybe (1)Moshe");
+  await page.getByRole("button", { name: /hasn't answered/ }).click();
+  await page.getByLabel("Answer of Moshe").selectOption("Maybe");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(card).toContainText("2 in, 1 maybe");
+  await expect(page.getByRole("link", { name: /Moshe.*maybe/ })).toBeVisible(); // at the table
 
-  await page.getByRole("button", { name: "Start the night" }).click();
-  await expect(page).toHaveURL(/\/app\/sessions\//);
-  await page.getByRole("link", { name: "← Group" }).click();
-  await expect(page.getByRole("button", { name: /Plan the next game/ })).toBeVisible();
+  // The night that starts now is this game, so nothing is left to plan around.
+  await startNight(page);
+  await page.getByRole("link", { name: "Back to the table" }).click();
+  await expect(page.getByRole("link", { name: "Open the night" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Plan the next game" })).toBeVisible();
 });
 
 test("change the time and place, then cancel", async ({ page }) => {
@@ -65,17 +72,23 @@ test("change the time and place, then cancel", async ({ page }) => {
   const card = page.getByRole("article");
   // The clock follows the phone's settings, so either form is right.
   await expect(card).toContainText(/Thursday, January 8 at (20:30|8:30\sPM)/);
-  await expect(page.getByRole("button", { name: "Start the night" })).toBeHidden();
 
-  await page.getByRole("button", { name: "Change time or place" }).click();
+  await page.getByRole("button", { name: "1 in" }).click();
+  await page.getByRole("button", { name: "Change the time or place" }).click();
   await page.getByLabel("When").fill("2099-01-09T21:00");
   await page.getByLabel("Where").fill("Omer's place");
-  await page.getByRole("button", { name: "Save" }).last().click();
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(card).toContainText(/Friday, January 9 at (21:00|9:00\sPM)/);
   await expect(card).toContainText("Omer's place");
 
-  await page.getByRole("button", { name: "Cancel game" }).click();
-  await page.getByRole("button", { name: "Cancel it" }).click();
+  // A spontaneous night before that one doesn't use it up.
+  await startNight(page);
+  await page.getByRole("link", { name: "Back to the table" }).click();
+  await expect(card).toContainText("Omer's place");
+
+  await page.getByRole("button", { name: "1 in" }).click();
+  await page.getByRole("button", { name: "Cancel this game" }).click();
+  await page.getByRole("button", { name: "Cancel the game" }).click();
   await expect(card).toBeHidden();
 });
 
@@ -86,7 +99,7 @@ test("the game goes into a calendar, for members only", async ({ page, browser }
   await page.getByRole("button", { name: "Add to calendar" }).click();
   const start = (await page.evaluate(() => new Date("2099-01-08T20:30").toISOString()))
     .replace(/[-:]|\.\d{3}/g, "");
-  await expect(page.getByRole("link", { name: "Google" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Google Calendar" })).toHaveAttribute(
     "href",
     new RegExp(`calendar\\.google\\.com.*dates=${start}`),
   );

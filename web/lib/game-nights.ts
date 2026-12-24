@@ -1,5 +1,11 @@
 export type Answer = "going" | "maybe" | "out";
 
+export const ANSWERS: { value: Answer; mine: string; label: string }[] = [
+  { value: "going", mine: "I'm in", label: "In" },
+  { value: "maybe", mine: "Maybe", label: "Maybe" },
+  { value: "out", mine: "Can't", label: "Can't" },
+];
+
 export type NightPlayer = {
   user_id: string;
   display_name: string;

@@ -6,7 +6,8 @@ import { useState } from "react";
 
 import { ICON, PRIMARY } from "@/lib/button";
 import { Chip, ChipColors, EmptySeat } from "@/lib/chip";
-import { today } from "@/lib/dates";
+import { countdown, localDate, today } from "@/lib/dates";
+import type { Answer, GameNight } from "@/lib/game-nights";
 import { Icon } from "@/lib/icons";
 import { clothFor } from "@/lib/palette";
 import { fromMySeat } from "@/lib/people";
@@ -19,6 +20,7 @@ import { useAction, useApi, useApiSend } from "@/lib/use-api";
 import { useUserId } from "@/lib/use-user-id";
 
 import { FeedSection } from "./feed-section";
+import { GameNights } from "./game-nights";
 import { type Group, useGroup } from "./group";
 import { HandsSection } from "./hands-section";
 import { InviteSheet } from "./invite-sheet";
@@ -37,8 +39,10 @@ type Tab = (typeof TABS)[number]["key"];
 export function GroupDashboard({ groupId }: { groupId: string }) {
   const { data: group, error, mutate } = useGroup(groupId);
   const nights = useApi<NightSummary[]>(`/groups/${groupId}/sessions`);
+  const games = useApi<GameNight[]>(`/groups/${groupId}/game-nights`);
   const send = useApiSend();
   const router = useRouter();
+  const myId = useUserId();
   const { run, busy, error: startError } = useAction();
   const [inviting, setInviting] = useState(false);
 
@@ -47,7 +51,8 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   const tab = TABS.find((t) => t.key === asked)?.key ?? "standings";
   const show = (next: Tab) => window.history.replaceState(null, "", `?tab=${next}`);
 
-  if (!group) {
+  // Both, or the screen would jump when the next game arrives.
+  if (!group || !(games.data || games.error)) {
     return (
       <ScreenState
         error={error}
@@ -58,16 +63,27 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
     );
   }
 
+  const running = nights.data?.find((n) => n.status === "open");
+  const next = games.data?.[0];
+  const nextDay = next && localDate(new Date(next.starts_at));
+
   function startNight() {
     run(async () => {
-      const night = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {
-        played_on: today(),
-      });
-      router.push(`/app/sessions/${night.id}`);
+      if (next && nextDay && nextDay <= today()) {
+        const planned = await send<{ session_id: string }>(
+          "POST",
+          `/game-nights/${next.id}/start`,
+          { played_on: nextDay },
+        );
+        router.push(`/app/sessions/${planned.session_id}`);
+      } else {
+        const night = await send<{ id: string }>("POST", `/groups/${groupId}/sessions`, {
+          played_on: today(),
+        });
+        router.push(`/app/sessions/${night.id}`);
+      }
     });
   }
-
-  const running = nights.data?.find((n) => n.status === "open");
 
   return (
     <ChipColors ids={group.members.map((m) => m.user_id)}>
@@ -81,7 +97,11 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </Link>
         }
         top={
-          <Table group={group} onInvite={() => setInviting(true)}>
+          <Table
+            group={group}
+            next={running ? undefined : next}
+            onInvite={() => setInviting(true)}
+          >
             {running ? (
               <>
                 <span className="mb-2 flex items-center gap-2 text-sm font-medium">
@@ -93,20 +113,33 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               </>
             ) : (
               nights.data && (
-                <button
-                  type="button"
-                  onClick={startNight}
-                  disabled={busy}
-                  className={`${PRIMARY} w-full px-2!`}
-                >
-                  Start a night
-                </button>
+                <>
+                  {next && <NextGame game={next} />}
+                  <button
+                    type="button"
+                    onClick={startNight}
+                    disabled={busy}
+                    className={`${PRIMARY} w-full px-2!`}
+                  >
+                    Start a night
+                  </button>
+                </>
               )
             )}
           </Table>
         }
       >
         {startError && <ErrorNote>{startError}</ErrorNote>}
+        {games.data ? (
+          <GameNights
+            groupId={groupId}
+            games={games.data}
+            isHost={group.members.some((m) => m.user_id === myId && m.role === "host")}
+            refresh={() => games.mutate()}
+          />
+        ) : (
+          <ErrorNote>{games.error?.message}</ErrorNote>
+        )}
         <Segments label="Show" options={[...TABS]} value={tab} onChange={show} />
         {tab === "standings" && <Leaderboard groupId={groupId} currency={group.currency} />}
         {tab === "nights" && <SessionsSection nights={nights} currency={group.currency} />}
@@ -118,22 +151,65 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   );
 }
 
+/** "Tomorrow, 4 are in". */
+function NextGame({ game }: { game: GameNight }) {
+  const going = game.players.filter((p) => p.answer === "going").length;
+  return (
+    <span className="mb-2 text-sm font-medium">
+      {countdown(new Date(game.starts_at))}
+      {going > 0 && `, ${going} ${going === 1 ? "is" : "are"} in`}
+    </span>
+  );
+}
+
+/** What somebody answered, on their chip. Who can't come fades instead. */
+function AnswerMark({ answer }: { answer: Answer | null | undefined }) {
+  if (!answer) return null;
+  return (
+    <>
+      <span className="sr-only">{{ going: "is in", maybe: "maybe", out: "can't come" }[answer]}</span>
+      {answer !== "out" && (
+        <span
+          aria-hidden
+          className="absolute -right-[1.2cqw] -bottom-[0.8cqw] grid size-[5.4cqw] place-items-center rounded-full bg-ivory text-[3.6cqw] leading-none font-bold text-room shadow-[0_1px_3px_#0008]"
+        >
+          {answer === "going" ? <Icon name="check" className="size-[4cqw] stroke-3" /> : "?"}
+        </span>
+      )}
+    </>
+  );
+}
+
 function Table({
   group,
+  next,
   onInvite,
   children,
 }: {
   group: Group;
+  /** The next game, to show who is in. */
+  next: GameNight | undefined;
   onInvite: () => void;
   children: React.ReactNode;
 }) {
   const myId = useUserId();
   const people = fromMySeat(group.members, myId);
   const { seated, standing } = fitIn(people, MAX_SEATS - 1); // one stays free for a friend
+  const answers = new Map(next?.players.map((p) => [p.user_id, p.answer]));
 
   const seats: TableSeat[] = seated.map((m) => ({
     key: m.user_id,
-    chip: <Chip id={m.user_id} name={m.display_name} size={SEAT_CHIP} />,
+    chip: (
+      <span className="relative flex">
+        <Chip
+          id={m.user_id}
+          name={m.display_name}
+          size={SEAT_CHIP}
+          className={answers.get(m.user_id) === "out" ? "opacity-45" : ""}
+        />
+        <AnswerMark answer={answers.get(m.user_id)} />
+      </span>
+    ),
     label: (
       <bdi className="max-w-full truncate">{m.user_id === myId ? "You" : m.display_name}</bdi>
     ),
