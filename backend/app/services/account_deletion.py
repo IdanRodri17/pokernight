@@ -17,11 +17,13 @@ from app.models.group import (
     GroupMember,
 )
 from app.models.hand import Hand, HandPlayer
-from app.models.personal_entry import PersonalEntry
 from app.models.session import GameSession, SessionPlayer
 from app.models.user import User
 
 DELETED_PLAYER = "Deleted player"
+
+# Rows about one person that stay, because the results of the others are built on them.
+SHARED = {"group_members", "session_players", "buy_ins", "hand_players"}
 
 
 def handovers(db: Session, user: User) -> list[tuple[Group, GroupMember | None]]:
@@ -63,7 +65,11 @@ def delete_account(db: Session, user: User) -> set[uuid.UUID]:
     at_abandoned = set(db.scalars(select(Hand.id).where(Hand.group_id.in_(abandoned))))
     _delete_with_contents(db, Group.__table__, abandoned)
     _delete_with_contents(db, Hand.__table__, private)
-    db.execute(delete(PersonalEntry).where(PersonalEntry.user_id == user.id))
+    # Everything else with their id on it goes, also from tables that are added later.
+    for table in Base.metadata.sorted_tables:
+        if "user_id" in table.c and table.name not in SHARED:
+            theirs = db.scalars(select(table.c.id).where(table.c.user_id == user.id)).all()
+            _delete_with_contents(db, table, theirs)
     renamed = _take_name_off(db, user)
 
     # What is left is a guest: a name without an email or a password, so nobody can log
@@ -105,7 +111,7 @@ def _take_name_off(db: Session, user: User) -> set[uuid.UUID]:
     for event in db.scalars(select(FeedEvent).where(FeedEvent.group_id.in_(tables))):
         about = {event.payload.get("hand_id"), event.payload.get("session_id")}
         if about & theirs:
-            event.payload = {key: _renamed(v, names) for key, v in event.payload.items()}
+            event.payload = _renamed(event.payload, names, str(user.id))
 
     # And so does a night that was closed although the money didn't add up.
     by_whom = re.compile(r"(?<=\[Closed with override) by .*?(?= \(off by)")
@@ -125,7 +131,12 @@ def _take_name_off(db: Session, user: User) -> set[uuid.UUID]:
     return {seat.hand_id for seat in seats}
 
 
-def _renamed(value: object, names: set[str]) -> object:
+def _renamed(value: object, names: set[str], user_id: str) -> object:
+    if isinstance(value, dict):
+        # Where it says whose name it is, somebody else with the same name keeps it.
+        if value.get("user_id", user_id) != user_id:
+            return value
+        return {key: _renamed(item, names, user_id) for key, item in value.items()}
     if isinstance(value, list):
-        return [_renamed(item, names) for item in value]
+        return [_renamed(item, names, user_id) for item in value]
     return DELETED_PLAYER if isinstance(value, str) and value in names else value
