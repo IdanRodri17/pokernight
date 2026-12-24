@@ -69,7 +69,8 @@ class GuestEvaluateRequest(BaseModel):
 
 class GroupCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    currency: str = Field(default="ILS", min_length=3, max_length=3)
+    # Left out, the group uses its creator's own currency.
+    currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
 
 
 class GroupJoin(BaseModel):
@@ -82,7 +83,7 @@ class GuestMemberCreate(BaseModel):
 
 class GroupUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
 
 
 class GroupOut(BaseModel):
@@ -91,6 +92,21 @@ class GroupOut(BaseModel):
     invite_code: str
     currency: str
     role: str | None = None  # the caller's role in this group
+
+
+class GroupPlayer(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    user_id: uuid.UUID
+    display_name: str
+
+
+class GroupCard(GroupOut):
+    """A group on the caller's home screen."""
+
+    players: list[GroupPlayer] = []  # in the order they joined
+    my_net_this_year: int | None = None  # None before the first result
+    open_session_id: uuid.UUID | None = None  # a night being played right now
 
 
 class GroupMemberOut(BaseModel):
@@ -155,6 +171,9 @@ class SessionSummary(BaseModel):
     status: str
     player_count: int
     total_buy_ins: int
+    winner_name: str | None = None  # of a closed night that somebody won
+    winner_net: int | None = None
+    my_net: int | None = None  # None if the caller has no result
 
 
 class SessionOut(BaseModel):
@@ -164,6 +183,7 @@ class SessionOut(BaseModel):
     title: str | None = None
     location: str | None = None
     played_on: date
+    started_at: datetime
     status: str
     is_host: bool = False
     can_rename: bool = False
@@ -317,7 +337,8 @@ class BankrollTimelineItem(BaseModel):
 
 class BankrollOut(BaseModel):
     range: str  # "all" | "year" | "month"
-    currency: str = "ILS"  # the user's preferred currency, for formatting
+    currency: str = "ILS"  # everything below is in this currency
+    currencies: list[str] = []  # the ones the user has results in, their own first
     total_net: int  # lifetime net across both sources
     sessions_count: int
     win_rate: float | None = None

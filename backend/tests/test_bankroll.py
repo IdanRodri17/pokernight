@@ -408,3 +408,40 @@ def test_bankroll_series_collapses_manual_and_group_on_the_same_date(client):
     assert len(b["series"]) == 1  # both same-date results fold into one point
     assert b["series"][0]["cumulative_net"] == 1500
     assert b["series"][0]["date"] == today.isoformat()
+
+
+def test_bankroll_never_adds_up_different_currencies(client):
+    host = _signup(client, "money@x.com", "Host")
+    shekels, dana = _new_group(client, host)
+    dollars = client.post(
+        "/groups", json={"name": "Vegas", "currency": "USD"}, headers=_auth(host)
+    ).json()["id"]
+    omer = client.post(
+        f"/groups/{dollars}/members/guest", json={"display_name": "Omer"}, headers=_auth(host)
+    ).json()["user_id"]
+    _run_closed_session(client, host, dana, shekels, host_net=5000)
+    _run_closed_session(client, host, omer, dollars, host_net=-2000)
+    client.post(
+        "/me/entries",
+        json={"played_on": "2026-05-01", "location": "Moshe's", "net": 100},
+        headers=_auth(host),
+    )
+
+    mine = client.get("/me/bankroll", headers=_auth(host)).json()
+    assert (mine["currency"], mine["total_net"], mine["sessions_count"]) == ("ILS", 5100, 2)
+    assert mine["currencies"] == ["ILS", "USD"]  # the player's own first
+    other = client.get("/me/bankroll?currency=USD", headers=_auth(host)).json()
+    assert (other["currency"], other["total_net"], other["sessions_count"]) == ("USD", -2000, 1)
+    csv = client.get("/me/bankroll/export.csv?currency=USD", headers=_auth(host)).text
+    assert len(csv.splitlines()) == 2 and "-20.00,-20.00,USD" in csv
+
+
+def test_bankroll_opens_on_the_currency_the_player_plays_in(client):
+    host = _signup(client, "abroad@x.com", "Host")
+    gid = client.post("/groups", json={"name": "V", "currency": "USD"}, headers=_auth(host)).json()["id"]
+    guest = client.post(
+        f"/groups/{gid}/members/guest", json={"display_name": "G"}, headers=_auth(host)
+    ).json()["user_id"]
+    _run_closed_session(client, host, guest, gid, host_net=700)
+    b = client.get("/me/bankroll", headers=_auth(host)).json()
+    assert (b["currency"], b["total_net"], b["currencies"]) == ("USD", 700, ["USD"])

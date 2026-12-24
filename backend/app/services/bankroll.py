@@ -26,6 +26,7 @@ class BankrollResult:
     source: str  # SOURCE_MANUAL | SOURCE_GROUP
     ref_id: uuid.UUID  # personal_entry id or session id (for navigation)
     duration_min: int | None = None  # only manual entries carry duration
+    currency: str = "ILS"
 
 
 @dataclass
