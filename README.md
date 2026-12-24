@@ -116,7 +116,8 @@ npm run build
 npm start
 ```
 
-Then, in another terminal:
+`npm start` warns about "standalone". That only matters for the Docker image. Then, in
+another terminal:
 
 ```bash
 cd web
