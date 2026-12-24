@@ -25,9 +25,15 @@ def _join(client, token, code):
 def test_the_preview_needs_no_account_and_gives_nothing_private_away(client):
     host = _signup(client, "dana@example.com", "Dana")
     group = _group(client, host)
+    dana = client.get("/auth/me", headers=_auth(host)).json()["id"]
     r = client.get(f"/invites/{group['invite_code']}")
     assert r.status_code == 200
-    assert r.json() == {"group_name": "Thursday Night", "host_name": "Dana", "member_count": 1}
+    assert r.json() == {
+        "group_id": group["id"],
+        "group_name": "Thursday Night",
+        "host": {"user_id": dana, "display_name": "Dana"},
+        "member_count": 1,
+    }
 
 
 def test_the_preview_counts_only_current_members(client):

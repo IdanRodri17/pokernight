@@ -128,8 +128,9 @@ class GroupDetail(BaseModel):
 
 
 class InvitePreview(BaseModel):
+    group_id: uuid.UUID
     group_name: str
-    host_name: str | None
+    host: GroupPlayer | None
     member_count: int
 
 

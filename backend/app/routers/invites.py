@@ -22,7 +22,8 @@ def invite_preview(code: str, db: Session = Depends(get_db)) -> InvitePreview:
         )
     ).all()
     return InvitePreview(
+        group_id=group.id,
         group_name=group.name,
-        host_name=next((m.display_name for m in members if m.role == ROLE_HOST), None),
+        host=next((m for m in members if m.role == ROLE_HOST), None),
         member_count=len(members),
     )

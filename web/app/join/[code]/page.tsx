@@ -5,12 +5,19 @@ import { cache } from "react";
 
 import { auth } from "@/auth";
 import { withCallback } from "@/lib/after-login";
-import { FELT, FELT_INSET, RAIL } from "@/lib/felt";
+import { PRIMARY, SECONDARY } from "@/lib/button";
+import { Chip, EmptySeat, Logo } from "@/lib/chip";
+import { Icon } from "@/lib/icons";
 import { linkPreview } from "@/lib/link-preview";
+import { clothFor } from "@/lib/palette";
+import type { Person } from "@/lib/people";
+import { CrowdChip, PokerTable, SEAT_CHIP, type TableSeat } from "@/lib/poker-table";
+import { ClothScreen } from "@/lib/screen";
+import { MAX_SEATS, fitIn } from "@/lib/seats";
 
 import { JoinButton } from "./join-button";
 
-type Invite = { group_name: string; host_name: string | null; member_count: number };
+type Invite = { group_id: string; group_name: string; host: Person | null; member_count: number };
 type Props = { params: Promise<{ code: string }> };
 
 const API_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
@@ -29,11 +36,11 @@ const playerCount = (n: number) => (n === 1 ? "1 player so far" : `${n} players`
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const invite = await loadInvite((await params).code);
-  if (!invite) return { title: "Invite not found · PokerNight" };
+  if (!invite) return { title: "Invite not found" };
   return {
     ...linkPreview(
-      `Join ${invite.group_name} on PokerNight`,
-      `${invite.host_name ? `${invite.host_name} invited you` : "You're invited"} to a home poker group. ${playerCount(invite.member_count)}.`,
+      `There's a seat for you at ${invite.group_name}`,
+      `${invite.host ? `${invite.host.display_name} invited you` : "You're invited"} to a home poker table. ${playerCount(invite.member_count)}.`,
     ),
     robots: { index: false }, // an invite is for the people it was sent to
   };
@@ -43,54 +50,99 @@ export default async function JoinPage({ params }: Props) {
   const { code } = await params;
   const [invite, session] = await Promise.all([loadInvite(code), auth()]);
   if (!invite) notFound();
+  const { group_id, group_name, host } = invite;
   const thisPage = `/join/${encodeURIComponent(code)}`;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-8 px-6 py-16">
-      <div className="rounded-3xl p-1.5 shadow-xl" style={{ background: RAIL }}>
-        <div
-          className="flex flex-col items-center gap-2 rounded-[1.3rem] px-6 py-10 text-center"
-          style={{ background: FELT, boxShadow: FELT_INSET }}
-        >
-          <div className="text-4xl">🃏</div>
-          <p className="mt-2 max-w-full text-sm text-emerald-100/80">
-            {invite.host_name ? (
+    <ClothScreen
+      cloth={clothFor(group_id)}
+      title={
+        <Link href="/" className="flex w-fit items-center gap-2.5">
+          <Logo size={34} /> PokerNight
+        </Link>
+      }
+      top={<WaitingTable invite={invite} />}
+    >
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-6 lg:my-auto">
+        <div>
+          <h2 className="text-[28px] leading-tight font-bold tracking-tight text-balance break-words">
+            {host ? (
               <>
-                <bdi className="font-semibold text-white">{invite.host_name}</bdi> invited you to
+                <bdi>{host.display_name}</bdi> saved you a seat
               </>
             ) : (
-              "You're invited to"
+              "There's a seat for you"
             )}
+          </h2>
+          <p className="mt-2 break-words text-muted">
+            <bdi className="text-ivory">{group_name}</bdi> plays with PokerNight. Everybody sees who
+            bought in for what, and at the end of the night who pays whom.
           </p>
-          <h1 className="max-w-full text-2xl font-bold tracking-tight break-words" dir="auto">
-            {invite.group_name}
-          </h1>
-          <p className="text-sm text-emerald-100/60">{playerCount(invite.member_count)}</p>
         </div>
+        {session?.user ? (
+          <JoinButton code={code} name={session.user.name ?? session.user.email ?? "yourself"} />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <Link href={withCallback("/signup", thisPage)} className={PRIMARY}>
+              Take your seat
+            </Link>
+            <Link href={withCallback("/login", thisPage)} className={SECONDARY}>
+              I already have an account
+            </Link>
+          </div>
+        )}
       </div>
+    </ClothScreen>
+  );
+}
 
-      {session?.user ? (
-        <JoinButton code={code} name={session.user.name ?? session.user.email ?? "you"} />
-      ) : (
-        <div className="flex flex-col gap-3">
-          <Link
-            href={withCallback("/signup", thisPage)}
-            className="rounded-lg bg-emerald-500 px-4 py-3 text-center text-sm font-semibold text-black transition hover:bg-emerald-400"
-          >
-            Create an account to join
-          </Link>
-          <Link
-            href={withCallback("/login", thisPage)}
-            className="rounded-lg border border-neutral-700 px-4 py-3 text-center text-sm font-medium text-neutral-300 transition hover:bg-neutral-900"
-          >
-            I already have an account
-          </Link>
-          <p className="mt-1 text-center text-sm text-neutral-500">
-            PokerNight runs your home game: buy-ins, who owes whom, and a leaderboard
-            that remembers everything.
-          </p>
-        </div>
-      )}
-    </main>
+/** Their table, with the free seat in front. Only the host has a name here: anybody
+ *  who gets hold of the link can open this page. */
+function WaitingTable({ invite }: { invite: Invite }) {
+  const { group_id, group_name, host, member_count } = invite;
+  const others = Array.from({ length: member_count - (host ? 1 : 0) }, (_, i) => i);
+  const { seated, standing } = fitIn(others, MAX_SEATS - (host ? 2 : 1));
+
+  const seats: TableSeat[] = [
+    { key: "you", chip: <EmptySeat size={SEAT_CHIP} />, label: "Your seat" },
+    ...seated.map((i) => ({
+      key: `player-${i}`,
+      chip: (
+        <span
+          className="grid place-items-center rounded-full bg-black/35 text-ivory/75"
+          style={{ width: SEAT_CHIP, height: SEAT_CHIP }}
+        >
+          <Icon name="you" className="size-[7cqw]" />
+        </span>
+      ),
+      label: null,
+    })),
+  ];
+  if (standing > 0) {
+    seats.push({ key: "more", chip: <CrowdChip count={standing} />, label: null });
+  }
+  if (host) {
+    // Across the table when there are few of them, among the others when there are many.
+    seats.splice(Math.ceil(seats.length / 2), 0, {
+      key: "host",
+      chip: <Chip id={host.user_id} name={host.display_name} size={SEAT_CHIP} />,
+      label: <bdi className="max-w-full truncate">{host.display_name}</bdi>,
+    });
+  }
+
+  return (
+    <div
+      role="img"
+      aria-label={`A poker table with ${member_count === 1 ? "one player" : `${member_count} players`} and a free seat`}
+    >
+      <PokerTable felt={clothFor(group_id).felt} seats={seats}>
+        <span dir="auto" className="line-clamp-3 text-[6cqw] leading-tight font-bold break-words">
+          {group_name}
+        </span>
+        <span className="mt-1 text-[max(13px,3.9cqw)] text-ivory/85">
+          {playerCount(member_count)}
+        </span>
+      </PokerTable>
+    </div>
   );
 }
