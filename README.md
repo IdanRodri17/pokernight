@@ -33,7 +33,7 @@ flowchart TB
     web -->|checks the password| api
     api --> db[("Postgres 16")]
     api --> pictures[("Pictures of hands")]
-    api --> vision["PokerVision, separate<br/>reads photos of cards"]
+    api --> vision["PokerVision<br/>a separate service that reads photos of cards"]
 ```
 
 | Folder | What's in it |
