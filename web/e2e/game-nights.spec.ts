@@ -26,6 +26,7 @@ test("plan a game, see who is in, and start it on the evening", async ({ page, b
   const table = page.url().split("/").pop();
   const { invite_code } = await callApi<{ invite_code: string }>(page, "GET", `/groups/${table}`);
   await callApi(page, "POST", `/groups/${table}/members/guest`, { display_name: "Moshe" });
+  await page.reload();
   await plan(page, await tonight(page), "Dana's place");
 
   const card = page.getByRole("article");
@@ -45,8 +46,8 @@ test("plan a game, see who is in, and start it on the evening", async ({ page, b
   await expect(friend.getByText("Tonight, 2 are in")).toBeVisible();
   await friend.getByRole("button", { name: /2 in, 1 hasn't answered/ }).click();
   await expect(friend.getByRole("dialog").getByRole("listitem")).toHaveText([
-    /You.*In/,
     /Idan.*In/,
+    /You.*In/,
     /Moshe.*No answer/,
   ]);
   await expect(friend.getByRole("button", { name: "Cancel this game" })).toBeHidden();
