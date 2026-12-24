@@ -64,6 +64,47 @@ class GuestEvaluateRequest(BaseModel):
     player2_cards: list[str]
 
 
+# --- Tournaments (Phase 4) ---
+
+
+class BlindLevel(BaseModel):
+    """One level of a tournament, or a break, which has no blinds. In chips, not money."""
+
+    is_break: bool = False
+    small_blind: int = Field(default=0, ge=0, le=100_000_000)
+    big_blind: int = Field(default=0, ge=0, le=100_000_000)
+    ante: int = Field(default=0, ge=0, le=100_000_000)
+    duration_min: int = Field(ge=1, le=240)
+
+    @model_validator(mode="after")
+    def check_blinds(self) -> "BlindLevel":
+        if self.is_break:
+            self.small_blind = self.big_blind = self.ante = 0
+        elif not 0 < self.small_blind <= self.big_blind:
+            raise ValueError("The big blind can't be smaller than the small blind")
+        return self
+
+
+class BlindStructureIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    levels: list[BlindLevel] = Field(min_length=1, max_length=60)
+
+
+class BlindStructureOut(BlindStructureIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+
+
+class Prize(BaseModel):
+    user_id: uuid.UUID
+    amount: int = Field(ge=0)  # minor units
+
+
+class PrizesSet(BaseModel):
+    prizes: list[Prize] = Field(min_length=1, max_length=50)
+
+
 # --- Groups & membership (Phase 1, Step 3) ---
 
 
@@ -169,6 +210,7 @@ class SessionSummary(BaseModel):
     title: str | None = None
     played_on: date
     status: str
+    type: str  # "cash" | "tournament"
     player_count: int
     total_buy_ins: int
     winner_name: str | None = None  # of a closed night that somebody won
@@ -186,6 +228,7 @@ class SessionOut(BaseModel):
     played_on: date
     started_at: datetime
     status: str
+    type: str  # "cash" | "tournament"
     is_host: bool = False
     can_rename: bool = False
     players: list[SessionPlayerOut] = []

@@ -18,6 +18,7 @@ from app.routers import (
     me,
     public,
     sessions,
+    tournaments,
 )
 
 app = FastAPI(title="PokerNight API", version="0.1.0")
@@ -36,6 +37,7 @@ app.include_router(public.router)
 app.include_router(groups.router)
 app.include_router(sessions.router)
 app.include_router(leaderboard.router)
+app.include_router(tournaments.router)
 app.include_router(me.router)
 app.include_router(hands.router)
 app.include_router(feed.router)

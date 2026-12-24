@@ -20,6 +20,7 @@ from app.models.session import (
     STATUS_CLOSED,
     STATUS_OPEN,
     TYPE_CASH,
+    TYPE_TOURNAMENT,
     BuyIn,
     GameSession,
     SessionPlayer,
@@ -31,6 +32,7 @@ from app.schemas import (
     BuyInOut,
     CashOutSet,
     GroupMemberOut,
+    PrizesSet,
     SessionCreate,
     SessionOut,
     SessionPlayerOut,
@@ -166,6 +168,7 @@ def _session_out(db: Session, session: GameSession, caller_id: uuid.UUID) -> Ses
         played_on=session.played_on,
         started_at=session.created_at,
         status=session.status,
+        type=session.type,
         is_host=is_host,
         can_rename=can_rename,
         players=out_players,
@@ -254,6 +257,7 @@ def list_sessions(
                 title=s.title,
                 played_on=s.played_on,
                 status=s.status,
+                type=s.type,
                 player_count=counts.get(s.id, 0),
                 total_buy_ins=totals.get(s.id, 0),
                 winner_name=names.get(winner),
@@ -366,6 +370,43 @@ def set_cashout(
     sp.cash_out = body.amount
     # Your own word is enough. What the host reports for you is yours to confirm.
     sp.confirmed = target == user.id
+    db.commit()
+    return _session_out(db, session, user.id)
+
+
+@router.put("/sessions/{session_id}/prizes", response_model=SessionOut)
+def set_prizes(
+    session_id: uuid.UUID,
+    body: PrizesSet,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SessionOut:
+    """The end of a tournament: the winners cash out with their prize and everybody else
+    with nothing, so that it counts in the standings like any other night."""
+    session = _get_session(db, session_id)
+    _require_open_member(db, session, user.id)
+    if _group_member(db, session.group_id, user.id).role != ROLE_HOST:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the host can give out the prizes"
+        )
+    players = db.scalars(
+        select(SessionPlayer).where(SessionPlayer.session_id == session_id)
+    ).all()
+    prizes = {prize.user_id: prize.amount for prize in body.prizes}
+    if len(prizes) < len(body.prizes) or prizes.keys() - {p.user_id for p in players}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Every prize goes to a different player of this night",
+        )
+    if sum(prizes.values()) != nights.bought_in(db, [session_id]).get(session_id, 0):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The pot has changed. Check the prizes again.",
+        )
+    for player in players:
+        player.cash_out = prizes.get(player.user_id, 0)
+        player.confirmed = player.user_id == user.id
+    session.type = TYPE_TOURNAMENT
     db.commit()
     return _session_out(db, session, user.id)
 
