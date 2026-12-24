@@ -29,13 +29,17 @@ services:
       API_JWT_SECRET: ${API_JWT_SECRET:?set a 32+ char API_JWT_SECRET in .env.prod}
       CORS_ORIGINS: https://${DOMAIN}
       MEDIA_DIR: /app/media
+      ROOT_PATH: /backend
+      # Take the visitor's address from the gateway's header. Safe here: only Caddy can
+      # reach the API from outside, and it replaces what visitors put in that header.
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - media:/app/media
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/readyz').status==200 else 1)\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -45,9 +49,6 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile.prod
-      args:
-        # Browser calls the API on the same origin, behind Caddy's /api route.
-        NEXT_PUBLIC_API_URL: https://${DOMAIN}/api
     restart: unless-stopped
     environment:
       API_INTERNAL_URL: http://api:8000
@@ -57,6 +58,12 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   caddy:
     image: caddy:2-alpine
@@ -66,7 +73,7 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env.prod}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

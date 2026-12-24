@@ -27,9 +27,11 @@ export default function LoginPage({
     setLoading(false);
     if (res?.error) {
       setError(
-        res.error === "CredentialsSignin"
-          ? "Invalid email or password"
-          : "Couldn't reach the server. Try again.",
+        res.error !== "CredentialsSignin"
+          ? "Couldn't reach the server. Try again."
+          : res.code === "too_many_attempts"
+            ? "Too many wrong passwords. Wait a few minutes and try again."
+            : "Invalid email or password",
       );
       return;
     }

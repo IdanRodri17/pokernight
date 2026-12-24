@@ -8,7 +8,8 @@ export async function signUp(page: Page, name: string) {
   await page.getByPlaceholder("Email").fill(`${name.toLowerCase()}-${unique}@example.com`);
   await page.getByPlaceholder(/^Password/).fill("correct-horse-battery");
   await page.getByRole("button", { name: "Sign up" }).click();
-  await expect(page).toHaveURL(/\/app$/);
+  // Passwords are slow to hash on purpose, and a server that just started is slower still.
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 }
 
 /** Create a group from the app home and open its dashboard. */
