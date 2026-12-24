@@ -1,53 +1,75 @@
-# Once a week. Small updates of a folder come together in one pull request, a new major
-# version gets its own. Nothing is proposed in its first week: a hijacked release is
-# usually found within days.
+# Once a month, and at most one pull request for each of the five below. New major
+# versions are not proposed: they are work to plan, not an update to merge. Nothing is
+# proposed in its first week: a hijacked release is usually found within days.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /backend
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 1
     groups:
       api:
-        update-types: [minor, patch]
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /web
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 1
     groups:
       web:
-        update-types: [minor, patch]
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories: [/backend, /web]
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 1
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Python 3.12 is a minor version by its number, but the checks use 3.11 too.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: docker-compose
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 1
+    groups:
+      services:
+        patterns: ["*"]
     ignore:
-      # A new major version of Postgres can't read the old one's files: that is a
-      # migration to plan, not an update to merge.
-      - dependency-name: postgres
+      # A new major version of Postgres can't read the old one's files.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 1
     groups:
       actions:
         patterns: ["*"]

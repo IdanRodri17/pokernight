@@ -97,7 +97,7 @@ Every pull request has to pass these:
 | CodeQL | Looks for security holes in the Python, the TypeScript and the workflows. |
 
 What passes on `main` is published as images for Intel and ARM. Dependabot proposes
-updates once a week.
+updates once a month.
 
 ## Run it
 
