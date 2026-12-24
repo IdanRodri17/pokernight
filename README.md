@@ -27,7 +27,7 @@ It's a web app that installs on a phone like any other app.
 ## How it's built
 
 ```mermaid
-flowchart LR
+flowchart TB
     browser["Browser"] -->|pages and login| web["web<br/>Next.js 16, React 19"]
     browser -->|data| api["api<br/>FastAPI, SQLAlchemy 2"]
     web -->|checks the password| api
