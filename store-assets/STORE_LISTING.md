@@ -26,10 +26,10 @@ your phone: snap the showdown to read the cards and call the winner, settle who
 owes who in seconds, and keep score for the long run.
 
 WHAT YOU CAN DO
-• Log a hand from a photo — point your camera at the showdown and PokerNight
-  reads the board and hole cards and marks the winner.
-• Share the hand — every logged hand becomes a slick felt-and-foil card image
-  you can drop in the group chat.
+• Log a hand — tap in the cards, or point your camera at the showdown. PokerNight
+  reads them and says who won.
+• Share the hand — every logged hand becomes a picture of the showdown, with the
+  winner in gold, that you can drop in the group chat.
 • Settle up fast — track buy-ins and cash-outs and get a clean who-pays-who
   breakdown with the fewest transfers.
 • Keep score — group leaderboards, head-to-head records, and win/loss streaks.
@@ -73,8 +73,8 @@ leaderboard, and track your lifetime bankroll.
 Play needs 2–8 phone shots; App Store needs per-device sizes (6.7" + 6.5" iPhone
 at least). Best screens, in order:
 
-1. **Hand view** — the Felt & Foil table with the gold winner banner (the wow shot).
-2. **Leaderboard** — with the gold chip leader.
-3. **My Bankroll** — the profit graph + stat tiles.
-4. **Group dashboard** — invite hero + sessions.
-5. **Hand gallery** or the **share card** image.
+1. **A night** — the table from above, with everybody's chips and the money on it.
+2. **A hand** — the winner in gold (the wow shot).
+3. **A closed night** — who takes it, and who pays whom.
+4. **Standings** of a table — with the leader in gold.
+5. **Money** — the graph and the numbers under it.

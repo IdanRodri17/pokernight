@@ -63,23 +63,15 @@ def test_detect_maps_board_players_quality(client, monkeypatch):
     assert body["quality"]["cards_detected"] == 9
 
 
-def _evaluate(client, tok, hands, board, **extra):
-    return client.post(
-        "/hands/evaluate", json={"hands": hands, "board": board, **extra}, headers=_auth(tok)
-    )
-
-
 BOARD = ["2H", "7S", "AH", "KD", "5C"]
 
 
-def test_evaluate_winner_requires_auth(client):
-    r = client.post("/hands/evaluate", json={"hands": [["AS", "KS"], ["9D", "9C"]], "board": BOARD})
-    assert r.status_code == 401
+def _evaluate(client, hands, board=BOARD):
+    return client.post("/hands/evaluate", json={"hands": hands, "board": board})
 
 
 def test_evaluate_calls_the_winner_among_several_players(client):
-    tok = _signup(client, "ev1@x.com")
-    r = _evaluate(client, tok, [["9D", "9C"], ["AS", "KS"], ["QC", "JC"]], BOARD)
+    r = _evaluate(client, [["9D", "9C"], ["AS", "KS"], ["QC", "JC"]])
     assert r.status_code == 200, r.text
     assert r.json() == {
         "winning_hand": "Two Pair",
@@ -93,8 +85,7 @@ def test_evaluate_calls_the_winner_among_several_players(client):
 
 
 def test_evaluate_split_pot(client):
-    tok = _signup(client, "ev2@x.com")
-    body = _evaluate(client, tok, [["AS", "QS"], ["AD", "QC"]], BOARD).json()
+    body = _evaluate(client, [["AS", "QS"], ["AD", "QC"]]).json()
     assert body["tie"] is True
     assert [p["won"] for p in body["players"]] == [True, True]
 
@@ -104,13 +95,11 @@ def test_evaluate_works_without_the_photo_service(client, monkeypatch):
         raise pokervision.PokerVisionError("down")
 
     monkeypatch.setattr(pokervision, "evaluate", boom)
-    tok = _signup(client, "ev3@x.com")
-    assert _evaluate(client, tok, [["AS", "KS"], ["9D", "9C"]], BOARD).status_code == 200
+    assert _evaluate(client, [["AS", "KS"], ["9D", "9C"]]).status_code == 200
 
 
 def test_evaluate_explains_an_impossible_deal(client):
-    tok = _signup(client, "ev4@x.com")
-    r = _evaluate(client, tok, [["AS", "KS"], ["AS", "9C"]], BOARD)
+    r = _evaluate(client, [["AS", "KS"], ["AS", "9C"]])
     assert (r.status_code, r.json()["detail"]) == (422, "AS is on the table twice")
 
 

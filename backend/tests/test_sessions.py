@@ -186,3 +186,67 @@ def test_only_host_can_close(client):
     client.post("/groups/join", json={"invite_code": g["invite_code"]}, headers=_auth(member))
     sid = client.post(f"/groups/{g['id']}/sessions", json={}, headers=_auth(host)).json()["id"]
     assert client.post(f"/sessions/{sid}/close", headers=_auth(member)).status_code == 403
+
+
+def _host_and_member(client):
+    host = _signup(client, "night-h@x.com", "Host")
+    group = client.post("/groups", json={"name": "G"}, headers=_auth(host)).json()
+    member = _signup(client, "night-m@x.com", "Dana")
+    client.post("/groups/join", json={"invite_code": group["invite_code"]}, headers=_auth(member))
+    return host, member, group["id"]
+
+
+def test_night_list_names_the_winner_and_my_result(client):
+    host, member, gid = _host_and_member(client)
+    nights = {}
+    for title, member_out in (("Dana wins", 15000), ("All square", 10000), ("Running", 12000)):
+        url = "/sessions/" + client.post(
+            f"/groups/{gid}/sessions", json={"title": title}, headers=_auth(host)
+        ).json()["id"]
+        for token, amount in ((host, 20000 - member_out), (member, member_out)):
+            client.post(f"{url}/buyins", json={"amount": 10000}, headers=_auth(token))
+            client.put(f"{url}/cashout", json={"amount": amount}, headers=_auth(token))
+        if title != "Running":
+            assert client.post(f"{url}/close", headers=_auth(host)).status_code == 200
+    for night in client.get(f"/groups/{gid}/sessions", headers=_auth(host)).json():
+        nights[night["title"]] = night
+
+    def result(title):
+        return tuple(nights[title][k] for k in ("winner_name", "winner_net", "my_net"))
+
+    assert result("Dana wins") == ("Dana", 5000, -5000)
+    assert result("All square") == (None, None, 0)
+    assert result("Running") == (None, None, None)  # results count once the night is closed
+    assert nights["Dana wins"]["total_buy_ins"] == 20000
+    assert nights["Dana wins"]["player_count"] == 2
+
+
+def test_own_cash_out_needs_no_confirmation_but_the_hosts_does(client):
+    host, member, gid = _host_and_member(client)
+    night = client.post(f"/groups/{gid}/sessions", json={}, headers=_auth(host)).json()
+    assert night["started_at"]
+    assert night["group_name"] == "G"
+    assert {m["display_name"] for m in night["members"]} == {"Host", "Dana"}
+    url = f"/sessions/{night['id']}"
+    dana = client.get("/auth/me", headers=_auth(member)).json()["id"]
+
+    def confirmed():
+        players = client.get(url, headers=_auth(member)).json()["players"]
+        return next(p["confirmed"] for p in players if p["user_id"] == dana)
+
+    client.post(f"{url}/buyins", json={"amount": 10000}, headers=_auth(member))
+    client.put(f"{url}/cashout", json={"amount": 10000}, headers=_auth(member))
+    assert confirmed()
+    buy = client.post(
+        f"{url}/buyins", json={"amount": 5000, "user_id": dana}, headers=_auth(host)
+    ).json()
+    assert not confirmed()  # the host changed her numbers
+
+    client.post(f"{url}/confirm", headers=_auth(member))
+    assert confirmed()
+    added = next(p for p in buy["players"] if p["user_id"] == dana)["buy_ins"][-1]["id"]
+    client.delete(f"/buyins/{added}", headers=_auth(host))
+    assert not confirmed()
+
+    client.put(f"{url}/cashout", json={"amount": 9000, "user_id": dana}, headers=_auth(host))
+    assert not confirmed()

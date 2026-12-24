@@ -1,7 +1,11 @@
 """Omaha hands: judged by Omaha rules, saved with their game, shown on the card."""
-import pytest
+import io
 
-from app.services.card_image import render_hand
+import pytest
+from PIL import Image
+
+from app.services.card_image import Seat, render_hand
+from app.services.palette import CLOTHS
 
 
 def _signup(client, email, name="U"):
@@ -31,13 +35,9 @@ HAND = {
 
 def test_the_game_changes_who_wins(client):
     # One heart is enough for a flush in Hold'em; Omaha needs two from the hand.
-    tok = _signup(client, "om1@x.com")
-
     def winners(game, hands):
         r = client.post(
-            "/hands/evaluate",
-            json={"game_type": game, "board": HAND["board"], "hands": hands},
-            headers=_auth(tok),
+            "/hands/evaluate", json={"game_type": game, "board": HAND["board"], "hands": hands}
         )
         return [p["won"] for p in r.json()["players"]]
 
@@ -80,7 +80,17 @@ def test_rejects_too_many_cards_or_an_unknown_game(client, change):
     assert r.status_code == 422
 
 
-def test_share_image_renders_six_cards():
-    six = {"name": "Dana", "hole_cards": ["AS", "KS", "QS", "JS", "10S", "9S"], "won": True}
-    png = render_hand(HAND["board"], [six], "Flush", None, "ILS", "omaha6")
-    assert png.startswith(b"\x89PNG")
+def test_six_cards_get_a_line_of_their_own_in_the_picture():
+    six = ["AS", "KS", "QS", "JS", "10S", "9S"]
+
+    def picture(cards, game):
+        seat = Seat("Dana", cards, True, "Flush")
+        png = render_hand(HAND["board"], [seat], None, "ILS", game=game, cloth=CLOTHS[0])
+        return Image.open(io.BytesIO(png)).convert("RGB")
+
+    omaha, holdem = picture(six, "omaha6"), picture(six[:2], "holdem")
+    assert omaha.width == holdem.width
+    assert omaha.height > holdem.height + 3 * 44
+    # The last card ends inside the winner's gold, not beyond it.
+    y = next(y for y in range(omaha.height) if omaha.getpixel((3 * 325, y)) == (255, 253, 246))
+    assert omaha.getpixel((3 * 332, y))[2] < 200

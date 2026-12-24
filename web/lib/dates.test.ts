@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { today } from "./dates";
+import { localDate } from "./dates";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -10,5 +10,5 @@ it.each([
   ["Europe/London", "2026-12-24"],
 ])("gives the player's own date in %s", (zone, date) => {
   vi.stubEnv("TZ", zone);
-  expect(today(new Date("2026-12-24T01:30:00Z"))).toBe(date);
+  expect(localDate(new Date("2026-12-24T01:30:00Z"))).toBe(date);
 });

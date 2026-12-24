@@ -81,7 +81,7 @@ def test_bankroll_csv_export(client):
     assert r.headers["content-type"].startswith("text/csv")
     assert "attachment" in r.headers["content-disposition"]
     lines = r.text.strip().splitlines()
-    assert lines[0] == "Date,Location,Source,Net,Running total,Currency"
+    assert lines[0] == "Date,Night,Location,Source,Net,Running total,Currency"
     # oldest first, with a running total: 50.00 then 50 - 20 = 30.00
     assert "Home game" in lines[1] and "50.00" in lines[1]
     assert "30.00" in lines[2]
