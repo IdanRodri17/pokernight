@@ -6,28 +6,42 @@
 PokerNight runs a home poker game. It keeps track of who bought in for how much, works
 out who pays whom at the end, and remembers who has really been winning all year.
 
+![The home screen, a night, who pays whom, and a hand that was lost from far ahead](docs/screenshots/app.jpg)
+
+![A table with its next game, the tournament clock, a year in review and the odds calculator](docs/screenshots/app-more.jpg)
+
 ## What it does
 
-- **The night.** Everybody enters their own buy-ins and chips on their own phone. Friends
-  without an account play as guests.
-- **Settling up.** A night closes when the money adds up, or when the host closes it
-  anyway. Then the app works out who pays whom, with at most one payment fewer than there
-  are players.
-- **Standings.** Profit, win rate, streaks and head-to-head for every table: this month,
-  this year or since the first game.
-- **Your bankroll.** Results from all your tables and from games you played elsewhere, as
-  a graph and as a CSV file.
-- **Hands.** Photograph the cards. The app reads them, says who won, and draws a picture
-  to share. `/winner` does the same for people without an account.
+**Before the game**
+- Plan the next evening, see who's in, and put it in everybody's calendar.
+- Invite friends with a link or a QR code. Without an account they can play as guests.
 
-It's a web app that installs on a phone like any other app.
+**At the table**
+- Everybody enters their own buy-ins and chips on their own phone.
+- Pizza, drinks and the room are split along with the poker.
+- A tournament has a clock, blinds that fit the evening, breaks and prizes.
+- Tap in the cards or photograph them, and the app says who won: Hold'em, and Omaha with
+  4, 5 or 6 cards.
+- See how likely everybody is to win, and whether a call is worth its price.
+
+**Afterwards**
+- Who pays whom, with at most one payment fewer than there are players, ready to send on
+  WhatsApp.
+- The table hears who won, and can react and comment.
+- Standings, streaks and head-to-head for every table.
+- Your own bankroll over all tables and games played elsewhere, as a graph and as a CSV
+  file, and a year in review to share.
+
+It's a web app that installs on a phone like any other app. You can download everything it
+knows about you, or delete your account, at any time.
 
 ## How it's built
 
 ```mermaid
 flowchart LR
-    browser["Browser"] -->|pages and login| web["web<br/>Next.js 16, React 19"]
-    browser -->|data| api["api<br/>FastAPI, SQLAlchemy 2"]
+    phone["Phone or laptop"] -->|https| gateway["Gateway<br/>Caddy or Kubernetes"]
+    gateway -->|"/"| web["web<br/>Next.js 16, React 19"]
+    gateway -->|"/backend"| api["api<br/>FastAPI, SQLAlchemy 2"]
     web -->|checks the password| api
     api --> db[("Postgres 16")]
     api --> pictures[("Pictures of hands")]
@@ -36,8 +50,9 @@ flowchart LR
 
 | Folder | What's in it |
 |---|---|
-| `backend/` | The API. The rules of the game (settling up, streaks, bankroll) are in `app/services`, away from the web and mostly from the database, so they are easy to test. |
+| `backend/` | The API. The rules of the game (settling up, odds, streaks, bankroll) are in `app/services`, away from the web and mostly from the database, so they are easy to test. |
 | `web/` | The app. Screens are in `app`, what they share is in `lib`, browser tests are in `e2e`. |
+| `docs/` | How to run it on Kubernetes, and the pictures above. |
 | `video/` | The promo video, made with Remotion. |
 
 ## Decisions
@@ -47,12 +62,24 @@ flowchart LR
 - **Results are worked out, not stored.** The database keeps buy-ins and cash-outs.
   Results, standings and streaks come from those every time, so they can't contradict
   each other.
+- **Buying the pizza never makes you a winner.** Shared costs join the payments, but
+  standings and bankroll count the poker alone.
+- **The cards decide who won, not the photo.** PokerVision only reads the cards. The winner
+  comes from a [tested library](https://github.com/HenryRLee/PokerHandEvaluator), so
+  correcting a card also corrects the winner.
+- **Odds are exact when they can be.** With few cards missing, the API counts every way the
+  board can end. Otherwise it deals up to 30,000 random boards and says how far off the
+  answer can be.
 - **Outsiders get "not found", never "forbidden".** Nobody can find out which tables,
   nights or hands exist.
 - **No tap fails silently.** Poker happens on phones with bad reception. Every screen says
   what went wrong and lets you try again, and what you typed is still there.
 - **Hebrew names are tested.** Inside an English sentence they can turn "Dana pays דניאל"
   around, and then the wrong person pays.
+- **Leaving doesn't rewrite the past.** Delete your account and your friends keep their
+  results; you become "Deleted player" in them.
+- **Any number of copies of the API can run.** They share nothing but Postgres. When
+  several start at once, one migrates the database and the others wait.
 
 ## Checks
 
@@ -63,10 +90,12 @@ Every pull request has to pass these:
 | API | Ruff, then the tests. It fails under 90% coverage. |
 | Migrations | Upgrades an empty Postgres, compares it with the models, rolls everything back and applies it again. |
 | Web | Types, ESLint, unit tests and a production build. |
-| Browser | Playwright plays a whole night on a phone-sized screen, from signing up to the last payment. |
+| Browser | Playwright uses the app on a phone-sized screen: whole nights, a tournament, invitations, a lost connection and more. |
+| Production | Builds both images, starts them behind the gateway and plays a night through https. |
 | CodeQL | Looks for security holes in the Python, the TypeScript and the workflows. |
 
-Dependabot proposes updates once a week.
+What passes on `main` is published as images for Intel and ARM. Dependabot proposes
+updates once a week.
 
 ## Run it
 
@@ -114,6 +143,9 @@ npm run test:e2e
 ## More
 
 - [`DEPLOY.md`](./DEPLOY.md): how to run it on Render or on your own server
+- [`docs/kubernetes.md`](./docs/kubernetes.md): what it needs from a Kubernetes cluster,
+  as a practice plan for the CKA exam
+- [`SKILL.md`](./.claude/skills/pokernight-design/SKILL.md): the rules behind the design
 - [`PokerNight_build_spec.md`](./PokerNight_build_spec.md): the plan the app is built from
 - [`PokerNight_claude_code_prompts.md`](./PokerNight_claude_code_prompts.md): the steps it
   was built in
