@@ -1,3 +1,6 @@
+import { localDate } from "@/lib/dates";
+import { shortDay } from "@/lib/day";
+
 export type Reaction = { emoji: string; count: number; mine: string | null };
 
 type Common = { id: string; created_at: string; reactions: Reaction[]; comments: number };
@@ -30,6 +33,16 @@ export type FeedEvent = HandLogged | SessionResult;
 /** Who won the hand: nobody if it wasn't said, several for a split pot. */
 export function handWinners({ payload: { winners, winner_name } }: HandLogged): Winner[] {
   return winners ?? (winner_name ? [{ user_id: null, display_name: winner_name }] : []);
+}
+
+/** The day it happened: "Today", "Yesterday" or "Thu, Dec 24". */
+export function eventDay(event: FeedEvent, now = new Date()): string {
+  const day =
+    event.type === "session_result"
+      ? event.payload.played_on
+      : localDate(new Date(event.created_at));
+  const daysAgo = (Date.parse(localDate(now)) - Date.parse(day)) / 86_400_000;
+  return ["Today", "Yesterday"][daysAgo] ?? shortDay(day, now);
 }
 
 /** The emoji to choose from, in the order they are shown. The API takes no others. */

@@ -17,21 +17,20 @@ const hand = (pot: number) => ({
 async function hostAndFriend(page: Page, friend: Page) {
   await signUp(page, "Idan");
   await createGroup(page, "Thursday Night");
-  const code = await page.getByText(/^[A-Z0-9]{6}$/).innerText();
+  const table = page.url().split("/").pop()!;
+  const { invite_code } = await callApi<{ invite_code: string }>(page, "GET", `/groups/${table}`);
   await signUp(friend, "Dana");
-  const group = await callApi<{ id: string }>(friend, "POST", "/groups/join", {
-    invite_code: code,
-  });
-  return group.id;
+  await callApi(friend, "POST", "/groups/join", { invite_code });
+  return table;
 }
 
-test("the result reaches the group, which has something to say about it", async ({
+test("the result reaches the table, which has something to say about it", async ({
   page,
   browser,
 }) => {
   const friend = await (await browser.newContext()).newPage();
-  const groupId = await hostAndFriend(page, friend);
-  const night = await callApi<{ id: string }>(page, "POST", `/groups/${groupId}/sessions`, {
+  const table = await hostAndFriend(page, friend);
+  const night = await callApi<{ id: string }>(page, "POST", `/groups/${table}/sessions`, {
     played_on: "2026-12-24",
   });
   for (const [player, amount] of [
@@ -43,9 +42,10 @@ test("the result reaches the group, which has something to say about it", async 
   }
   await callApi(page, "POST", `/sessions/${night.id}/close`);
 
-  await friend.goto(`/app/groups/${groupId}`);
-  const result = friend.getByRole("listitem").filter({ hasText: "🏆 Idan won ₪30.00" });
-  await expect(result).toContainText("2 players, ₪100.00 in play");
+  await friend.goto(`/app/groups/${table}`);
+  await friend.getByRole("button", { name: "Activity" }).click();
+  const result = friend.getByRole("listitem").filter({ hasText: "Idan won ₪30" });
+  await expect(result).toContainText("2 players · ₪100 in");
   await result.getByRole("button", { name: "React" }).click();
   await result.getByRole("button", { name: "😭" }).click();
   await expect(result.getByRole("button", { name: "😭 1" })).toHaveAttribute(
@@ -53,20 +53,25 @@ test("the result reaches the group, which has something to say about it", async 
     "true",
   );
   await result.getByRole("button", { name: "Comment" }).click();
-  await result.getByLabel("Your comment").fill("I want a rematch");
-  await result.getByRole("button", { name: "Send" }).click();
+  const talk = friend.getByRole("dialog");
+  await talk.getByLabel("Your comment").fill("I want a rematch");
+  await talk.getByRole("button", { name: "Send" }).click();
+  await expect(talk.getByRole("listitem")).toContainText("I want a rematch");
+  await talk.getByRole("button", { name: "Close" }).click();
   await expect(result.getByRole("button", { name: "1 comment" })).toBeVisible();
 
   // The winner joins in, and as the host may delete the comment.
-  await page.reload();
-  const mine = page.getByRole("listitem").filter({ hasText: "🏆 Idan won ₪30.00" });
+  await page.goto(`/app/groups/${table}?tab=activity`);
+  const mine = page.getByRole("listitem").filter({ hasText: "You won ₪30" });
   await mine.getByRole("button", { name: "😭 1" }).click();
   await expect(mine.getByRole("button", { name: "😭 2" })).toBeVisible();
   await mine.getByRole("button", { name: "😭 2" }).click();
   await expect(mine.getByRole("button", { name: "😭 1" })).toBeVisible();
   await mine.getByRole("button", { name: "1 comment" }).click();
-  await expect(mine).toContainText("I want a rematch");
-  await mine.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("dialog")).toContainText("I want a rematch");
+  await page.getByRole("button", { name: "Delete this comment" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Nobody has said anything yet");
+  await page.getByRole("button", { name: "Close" }).click();
   await expect(mine.getByRole("button", { name: "Comment" })).toBeVisible();
 
   await mine.getByRole("link").click();
@@ -76,26 +81,27 @@ test("the result reaches the group, which has something to say about it", async 
 test("older events come page by page, each once", async ({ page }) => {
   await signUp(page, "Idan");
   await createGroup(page, "Thursday Night");
-  const groupId = page.url().split("/").pop();
+  const table = page.url().split("/").pop();
   for (let i = 1; i <= 17; i++) {
-    await callApi(page, "POST", `/groups/${groupId}/hands`, hand(i * 100));
+    await callApi(page, "POST", `/groups/${table}/hands`, hand(i * 100));
   }
-  await page.reload();
-  const pots = page.getByText(/^pot ₪/);
+  await page.goto(`/app/groups/${table}?tab=activity`);
+  const pots = page.getByText(/₪\d+\spot/);
   await expect(pots).toHaveCount(15);
-  await expect(pots.first()).toHaveText("pot ₪17.00");
+  await expect(pots.first()).toContainText("₪17 pot");
   await page.getByRole("button", { name: "Show older" }).click();
   await expect(pots).toHaveCount(17);
-  await expect(pots.last()).toHaveText("pot ₪1.00");
+  await expect(pots.last()).toContainText("₪1 pot");
   await expect(page.getByRole("button", { name: "Show older" })).toBeHidden();
 });
 
 test("a reaction that didn't arrive is taken back", async ({ page }) => {
   await signUp(page, "Idan");
   await createGroup(page, "Thursday Night");
-  await callApi(page, "POST", `/groups/${page.url().split("/").pop()}/hands`, hand(100));
-  await page.reload();
-  const event = page.getByRole("listitem").filter({ hasText: "won a hand" }).last();
+  const table = page.url().split("/").pop();
+  await callApi(page, "POST", `/groups/${table}/hands`, hand(100));
+  await page.goto(`/app/groups/${table}?tab=activity`);
+  const event = page.getByRole("listitem").filter({ hasText: "won a hand" });
   await page.route("**/reactions", (route) => route.abort());
   await event.getByRole("button", { name: "React" }).click();
   await event.getByRole("button", { name: "🔥" }).click();

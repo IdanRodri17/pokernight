@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 
-import { type HandLogged, handWinners, withMyReaction } from "./feed";
+import {
+  type HandLogged,
+  type SessionResult,
+  eventDay,
+  handWinners,
+  withMyReaction,
+} from "./feed";
 
 const EVENT: HandLogged = {
   id: "e1",
@@ -32,4 +38,17 @@ it("knows the winner of hands from the first version of the app", () => {
   });
   expect(handWinners(old("Idan"))).toEqual([{ user_id: null, display_name: "Idan" }]);
   expect(handWinners(old(null))).toEqual([]);
+});
+
+it("says when it happened", () => {
+  const now = new Date(2026, 11, 24, 21); // here, not in London
+  const played = (played_on: string): SessionResult => ({
+    ...EVENT,
+    type: "session_result",
+    payload: { session_id: "s1", played_on, winners: [], won: 0, players: 2, buy_ins: 100 },
+  });
+  expect(eventDay(played("2026-12-24"), now)).toBe("Today");
+  expect(eventDay(played("2026-12-23"), now)).toBe("Yesterday");
+  expect(eventDay(played("2026-12-22"), now)).toBe("Tue, Dec 22");
+  expect(eventDay({ ...EVENT, created_at: now.toISOString() }, now)).toBe("Today");
 });

@@ -84,7 +84,7 @@ export function CommentsSheet({
                 <Name className="text-sm text-muted">
                   {c.user_id === myId ? "You" : c.display_name}
                 </Name>
-                <p dir="auto" className="break-words whitespace-pre-line">
+                <p dir="auto" className="w-fit max-w-full break-words whitespace-pre-line">
                   {c.text}
                 </p>
               </div>
