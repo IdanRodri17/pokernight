@@ -136,7 +136,10 @@ function WaitingTable({ invite }: { invite: Invite }) {
       aria-label={`A poker table with ${member_count === 1 ? "one player" : `${member_count} players`} and a free seat`}
     >
       <PokerTable felt={clothFor(group_id).felt} seats={seats}>
-        <span dir="auto" className="line-clamp-3 text-[6cqw] leading-tight font-bold break-words">
+        <span
+          dir="auto"
+          className="line-clamp-3 max-w-full text-[6cqw] leading-tight font-bold break-words"
+        >
           {group_name}
         </span>
         <span className="mt-1 text-[max(13px,3.9cqw)] text-ivory/85">
