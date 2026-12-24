@@ -93,21 +93,18 @@ export function Payments({ night, incomplete }: { night: Night; incomplete: bool
                 <span className="block text-sm break-words text-muted">
                   <bdi>{iPay ? "You" : p.from_name}</bdi> {iPay ? "pay" : "pays"}{" "}
                   <bdi>{p.to_user_id === myId ? "you" : p.to_name}</bdi>
-                  {(mine || night.is_host) && !iPay && !paid && (
-                    <>
-                      {" · "}
-                      <a
-                        href={whatsappUrl(reminder(night, p, mine))}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Remind ${p.from_name}`}
-                        className="-my-2 inline-block py-2 text-ivory underline underline-offset-4"
-                      >
-                        Remind
-                      </a>
-                    </>
-                  )}
                 </span>
+                {(mine || night.is_host) && !iPay && !paid && (
+                  <a
+                    href={whatsappUrl(reminder(night, p, mine))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Remind ${p.from_name}`}
+                    className="-mb-2 inline-block pt-1 pb-2 text-sm font-medium underline underline-offset-4"
+                  >
+                    Remind
+                  </a>
+                )}
               </span>
               {paid ? (
                 <span className="flex items-center text-sm text-muted">
@@ -215,11 +212,11 @@ function Send({ summary, path }: { summary: string; path: string }) {
         href={whatsappUrl(`${summary}\n\n${new URL(path, window.location.origin)}`)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${PRIMARY} flex-1`}
+        className={`${PRIMARY} flex-auto whitespace-nowrap`}
       >
         Send on WhatsApp
       </a>
-      <ShareButton text={summary} path={path} label="Share" className={`${SECONDARY} flex-1`} />
+      <ShareButton text={summary} path={path} label="Share" className={`${SECONDARY} flex-auto`} />
     </div>
   );
 }
