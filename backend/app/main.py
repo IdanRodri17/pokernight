@@ -17,6 +17,7 @@ from app.routers import (
     leaderboard,
     me,
     public,
+    recap,
     sessions,
 )
 
@@ -37,6 +38,7 @@ app.include_router(groups.router)
 app.include_router(sessions.router)
 app.include_router(leaderboard.router)
 app.include_router(me.router)
+app.include_router(recap.router)
 app.include_router(hands.router)
 app.include_router(feed.router)
 

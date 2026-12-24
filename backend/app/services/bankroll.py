@@ -29,6 +29,7 @@ class BankrollResult:
     currency: str = "ILS"
     title: str | None = None  # a group night can have its own name
     group_id: uuid.UUID | None = None
+    table: str = ""  # who they played with: the group, or the place of a manual entry
 
 
 @dataclass

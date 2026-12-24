@@ -356,6 +356,47 @@ class BankrollOut(BaseModel):
     timeline: list[BankrollTimelineItem] = []
 
 
+# --- Year in review ---
+
+
+class RecapNight(BaseModel):
+    date: date
+    name: str  # its own name, or where it was
+    net: int
+
+
+class RecapTable(BaseModel):
+    group_id: uuid.UUID | None  # None for a place without a group, e.g. a casino
+    name: str
+
+
+class RecapFriend(BaseModel):
+    user_id: uuid.UUID
+    name: str
+    nights: int
+
+
+class RecapMonth(BaseModel):
+    net: int
+    games: int
+
+
+class RecapOut(BaseModel):
+    year: int
+    years: list[int]  # every year with games, newest first
+    currency: str  # every result below is in this currency
+    currencies: list[str]  # the ones played in that year, their own first
+    games: int
+    wins: int
+    net: int
+    best_run: int  # most winning games in a row
+    best_night: RecapNight | None  # None if no game was won
+    usual_table: RecapTable | None
+    most_nights_with: RecapFriend | None
+    hands_logged: int
+    months: list[RecapMonth]  # January first
+
+
 # --- Hand detection (Phase 3, Step 11). Cards are PokerVision codes like "AS". ---
 
 

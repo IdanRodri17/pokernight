@@ -13,12 +13,14 @@ import { Name } from "@/lib/name";
 import { BigNet, Net } from "@/lib/net";
 import { clothFor } from "@/lib/palette";
 import { type Range, RangeToggle } from "@/lib/range-toggle";
+import { recapYear } from "@/lib/recap-year";
 import { Screen } from "@/lib/screen";
 import { Segments } from "@/lib/segments";
 import { Empty, ErrorNote, Loading } from "@/lib/states";
 import { Tile, Tiles } from "@/lib/tile";
 import { useAction, useApi } from "@/lib/use-api";
 
+import { RecapCard } from "../recap/recap-card";
 import { BankrollGraph } from "./bankroll-graph";
 
 type Place = { location: string; net: number; count: number };
@@ -134,6 +136,7 @@ function Totals({ money }: { money: Summary }) {
           </>
         )}
       </Tiles>
+      <RecapCard year={recapYear()} line="Your best night, and a picture to share" />
     </section>
   );
 }

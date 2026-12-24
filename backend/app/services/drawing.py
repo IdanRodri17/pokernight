@@ -80,10 +80,19 @@ class Picture:
         return round(x * s), round(y * s), round((x + width) * s) - 1, round((y + height) * s) - 1
 
     def panel(
-        self, x: float, y: float, width: float, height: float, radius: float, fill: str = SHADE
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        radius: float,
+        fill: str = SHADE,
+        *,
+        corners: tuple[bool, bool, bool, bool] | None = None,
     ) -> None:
+        """`corners`: which of them are round, clockwise from the top left; normally all."""
         self._draw.rounded_rectangle(
-            self._box(x, y, width, height), radius=radius * self._SCALE, fill=fill
+            self._box(x, y, width, height), radius=radius * self._SCALE, fill=fill, corners=corners
         )
 
     def foil(self, x: float, y: float, width: float, height: float, radius: float) -> None:
